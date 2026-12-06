@@ -1,0 +1,666 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>classic pcbang · 피어 관제</title>
+<style>
+:root{
+  --bg:#12100e; --panel:#1b1815; --panel2:#221e1a; --line:#332d27; --line2:#40382f;
+  --text:#ece6dc; --muted:#9a9084; --dim:#6d655b;
+  --gold:#e8b34b; --green:#3fd27f; --red:#ff5d52; --blue:#7c8cff; --gray:#7d766d;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font-family:"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif;font-size:14px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.app{display:grid;grid-template-columns:220px 1fr;min-height:100vh}
+.side{background:#0f0d0b;border-right:1px solid var(--line);display:flex;flex-direction:column}
+.logo{padding:22px 18px;font-size:21px;font-weight:800;letter-spacing:-.3px;border-bottom:1px solid var(--line)}
+.logo b{color:var(--gold)}
+.nav{padding:10px 0;flex:1}
+.nav a{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 18px;color:var(--text);text-decoration:none;border-left:3px solid transparent}
+.nav a:hover{background:#1a1714}
+.nav a.on{background:#1f1b17;border-left-color:var(--gold)}
+.nav .cnt{font-size:12px;color:var(--muted);font-family:var(--mono)}
+.nav .sep{height:1px;background:var(--line);margin:8px 14px}
+.side-foot{padding:12px 18px;border-top:1px solid var(--line);font-size:12px;color:var(--muted);display:flex;justify-content:space-between;align-items:center;gap:8px}
+.btn{background:var(--panel2);border:1px solid var(--line2);border-radius:6px;padding:8px 14px;white-space:nowrap}
+.btn:hover{border-color:var(--gold)}
+.btn.sm{padding:4px 10px;font-size:12px}
+.btn.gold{background:var(--gold);color:#1a1408;border-color:var(--gold);font-weight:700}
+.btn.red{color:var(--red);border-color:#5a2a26}
+.btn.red:hover{background:#2b1513;border-color:var(--red)}
+.btn.green{color:var(--green);border-color:#22513a}
+.btn.green:hover{background:#12261b;border-color:var(--green)}
+.btn:disabled{opacity:.45;cursor:default}
+main{padding:22px 26px;min-width:0}
+.head{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+.head h1{margin:0;font-size:28px;font-weight:800;letter-spacing:-.5px}
+.head h1 span{color:var(--gold)}
+.head h1 small{font-size:14px;color:var(--muted);font-weight:400;margin-left:8px}
+.head .right{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--gray)}
+.dot.g{background:var(--green)} .dot.r{background:var(--red)}
+.cards{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--line2);border-radius:4px;padding:14px 16px;cursor:pointer;text-align:left}
+.card:hover,.card.on{border-color:var(--gold)}
+.card .k{font-size:12px;letter-spacing:.5px;color:var(--muted)}
+.card .v{font-size:32px;font-weight:700;margin:4px 0 2px;font-family:Georgia,serif}
+.card .s{font-size:12px;color:var(--muted)}
+.card.c-on{border-left-color:var(--green)} .card.c-on .k,.card.c-on .v{color:var(--green)}
+.card.c-off{border-left-color:var(--red)} .card.c-off .k,.card.c-off .v{color:var(--red)}
+.card.c-exp{border-left-color:var(--gold)} .card.c-exp .k,.card.c-exp .v{color:var(--gold)}
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.filters input[type=search]{background:var(--panel);border:1px solid var(--line2);border-radius:4px;padding:8px 10px;width:260px}
+.filters label{font-size:12px;color:var(--muted);margin-left:6px}
+select{background:var(--panel2);border:1px solid var(--line2);border-radius:4px;padding:7px 8px}
+.bulk{display:none;align-items:center;gap:10px;background:#2a2216;border:1px solid #5b4720;border-radius:6px;padding:8px 12px;margin-bottom:10px}
+.bulk.show{display:flex}
+.warn{background:#2b1513;border:1px solid #5a2a26;color:#ffb3ad;border-radius:6px;padding:10px 14px;margin-bottom:12px;font-size:13px}
+.warn code{font-family:var(--mono);color:#fff}
+.tablewrap{background:var(--panel);border:1px solid var(--line);border-radius:4px;overflow:auto;max-height:calc(100vh - 290px)}
+table{width:100%;border-collapse:collapse;white-space:nowrap}
+th{position:sticky;top:0;background:#1f1b17;z-index:1;text-align:left;font-size:12px;color:var(--muted);font-weight:500;padding:10px;border-bottom:1px solid var(--line2)}
+td{padding:9px 10px;border-bottom:1px solid #26211c}
+tr:hover td{background:#1f1b17}
+th:last-child,td.act{position:sticky;right:0;background:var(--panel);box-shadow:-8px 0 8px -8px rgba(0,0,0,.6)}
+th:last-child{background:#1f1b17;z-index:2}
+tr:hover td.act{background:#1f1b17}
+tr.dis td{opacity:.55}
+tr.dis td.act,tr.dis td.sel{opacity:1}
+td.num{color:var(--muted);font-family:var(--mono);font-size:12px}
+td.peer{font-weight:700;font-family:var(--mono);cursor:pointer}
+td.peer:hover{color:var(--gold)}
+td.mono{font-family:var(--mono);font-size:13px}
+td.user{cursor:pointer;max-width:240px;overflow:hidden;text-overflow:ellipsis}
+td.user:hover{color:var(--gold)}
+.muted{color:var(--dim)}
+.tag{display:inline-block;border:1px solid #6b5426;background:#2a2113;color:var(--gold);border-radius:3px;padding:1px 7px;font-size:12px}
+.badge{display:inline-block;border-radius:3px;padding:1px 6px;font-size:11px;font-weight:700;margin-left:6px;vertical-align:1px}
+.badge.blk{background:#3a1714;color:var(--red)}
+.hs-on{color:var(--green)} .hs-off{color:var(--red)}
+.exp-soon{color:var(--red);font-weight:700} .exp-week{color:var(--gold);font-weight:700} .exp-past{color:var(--red);text-decoration:line-through}
+.ck{width:20px;height:20px;border:1px solid var(--line2);border-radius:3px;background:transparent;padding:0;display:inline-grid;place-items:center;font-size:13px;line-height:1}
+.ck.on{border-color:var(--green);color:var(--green);background:#12261b}
+.ck.sms.on{border-color:var(--red);color:var(--red);background:#2b1513}
+.ck.tester.on{border-color:var(--blue);color:var(--blue);background:#191c35}
+input[type=checkbox]{width:16px;height:16px;accent-color:var(--gold)}
+.panel{position:fixed;top:0;right:0;width:400px;max-width:100%;height:100vh;background:var(--panel);border-left:1px solid var(--line2);padding:20px;overflow:auto;transform:translateX(100%);transition:transform .18s;z-index:20}
+.panel.show{transform:none}
+.panel h2{margin:0 0 4px;font-family:var(--mono)}
+.kv{display:grid;grid-template-columns:110px 1fr;gap:6px 10px;font-size:13px;margin:14px 0;padding:12px;background:var(--panel2);border-radius:6px}
+.kv dt{color:var(--muted)} .kv dd{margin:0;font-family:var(--mono);word-break:break-all}
+.form{display:grid;gap:10px}
+.form label{display:grid;gap:4px;font-size:12px;color:var(--muted)}
+.form input,.form textarea{background:var(--bg);border:1px solid var(--line2);border-radius:4px;padding:8px 10px;width:100%;min-width:0}
+.form label{min-width:0}
+.form input[type=checkbox]{width:16px}
+.form .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.form .checks{display:flex;gap:14px;font-size:13px;color:var(--text)}
+.form .checks label{display:flex;align-items:center;gap:6px;color:var(--text)}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:30}
+.overlay.show{display:flex}
+.modal{background:var(--panel);border:1px solid var(--line2);border-radius:8px;padding:22px;width:380px;max-width:92vw}
+.modal h3{margin:0 0 8px}
+.modal p{color:var(--muted);margin:0 0 18px;line-height:1.6}
+.modal .acts{display:flex;justify-content:flex-end;gap:8px}
+.modal input{width:100%;background:var(--bg);border:1px solid var(--line2);border-radius:4px;padding:10px;margin-bottom:10px}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#2a241d;border:1px solid var(--line2);padding:10px 16px;border-radius:6px;display:none;z-index:40;max-width:90vw}
+.toast.show{display:block}
+.toast.err{border-color:var(--red);color:#ffb3ad}
+.view{display:none}
+.view.on{display:block}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px;margin-bottom:14px}
+.box h3{margin:0 0 10px;font-size:15px}
+.fp{font-family:var(--mono);font-size:12px;word-break:break-all;background:var(--bg);padding:8px;border-radius:4px;margin-top:6px}
+@media (max-width:1100px){.cards{grid-template-columns:repeat(3,1fr)}}
+@media (max-width:760px){.app{grid-template-columns:1fr}.side{display:none}.cards{grid-template-columns:repeat(2,1fr)}main{padding:14px}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="logo">classic <b>pcbang</b></div>
+    <nav class="nav" id="nav">
+      <a href="#all" data-view="all">전체 회선 <span class="cnt" id="cnt-all"></span></a>
+      <a href="#a" data-view="a"><span id="nav-a">A 회선</span> <span class="cnt" id="cnt-a"></span></a>
+      <a href="#b" data-view="b"><span id="nav-b">B 회선</span> <span class="cnt" id="cnt-b"></span></a>
+      <div class="sep"></div>
+      <a href="#logs" data-view="logs">작업 기록</a>
+      <a href="#settings" data-view="settings">연결 상태</a>
+    </nav>
+    <div class="side-foot"><span id="who"></span><button class="btn sm" id="logout">로그아웃</button></div>
+  </aside>
+
+  <main>
+    <!-- 피어 목록 -->
+    <section class="view" id="view-peers">
+      <div class="head">
+        <h1 id="title">전체 <span>회선</span><small id="title-count"></small></h1>
+        <div class="right">
+          <span><span class="dot" id="live-dot"></span> 최근 갱신 <span id="updated">-</span></span>
+          <label><input type="checkbox" id="auto" checked> 30초 자동</label>
+          <button class="btn" id="refresh">새로고침</button>
+        </div>
+      </div>
+      <div id="warns"></div>
+      <div class="cards" id="cards"></div>
+      <div class="filters">
+        <input type="search" id="q" placeholder="검색 — 사용자·Peer·전화·IP">
+        <label>정렬</label>
+        <select id="sort">
+          <option value="num">번호순</option>
+          <option value="exp">만료임박순</option>
+          <option value="hs">최근 접속순</option>
+          <option value="state">상태순</option>
+        </select>
+        <label>회선</label><select id="f-router"></select>
+        <label>그룹</label><select id="f-group"></select>
+        <label>기종</label><select id="f-model"></select>
+        <label>보기</label>
+        <select id="f-state">
+          <option value="">전체</option>
+          <option value="online">ONLINE</option>
+          <option value="offline">OFFLINE</option>
+          <option value="never">미접속</option>
+          <option value="blocked">차단</option>
+          <option value="expiring">만료 임박</option>
+        </select>
+      </div>
+      <div class="bulk" id="bulk">
+        <b id="bulk-n"></b>
+        <button class="btn green sm" id="bulk-enable">선택 시작</button>
+        <button class="btn red sm" id="bulk-disable">선택 정지</button>
+        <button class="btn sm" id="bulk-clear">선택 해제</button>
+      </div>
+      <div class="tablewrap">
+        <table>
+          <thead><tr>
+            <th><input type="checkbox" id="sel-all" title="보이는 피어 모두 선택"></th>
+            <th>#</th><th></th><th>PEER</th><th>회선</th><th>기종</th><th>그룹</th><th>사용자</th><th>전화번호</th><th>입금자명</th><th>이용료</th>
+            <th>입금</th><th>현금</th><th>SMS</th><th>테스터</th><th>핸드셰이크</th><th>만료일</th><th>동작</th>
+          </tr></thead>
+          <tbody id="rows"><tr><td colspan="18" class="muted" style="padding:30px;text-align:center">불러오는 중…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 작업 기록 -->
+    <section class="view" id="view-logs">
+      <div class="head"><h1>작업 <span>기록</span></h1><div class="right"><button class="btn" id="logs-refresh">새로고침</button></div></div>
+      <div class="tablewrap" style="max-height:calc(100vh - 120px)">
+        <table><thead><tr><th>시각</th><th>작업자</th><th>회선</th><th>피어</th><th>작업</th><th>결과</th></tr></thead><tbody id="log-rows"></tbody></table>
+      </div>
+    </section>
+
+    <!-- 연결 상태 -->
+    <section class="view" id="view-settings">
+      <div class="head"><h1>연결 <span>상태</span></h1><div class="right"><button class="btn" id="health-refresh">다시 확인</button></div></div>
+      <div id="health"></div>
+    </section>
+  </main>
+</div>
+
+<!-- 피어 상세 -->
+<aside class="panel" id="panel">
+  <div style="display:flex;justify-content:space-between;align-items:center">
+    <h2 id="p-name"></h2><button class="btn sm" id="p-close">닫기</button>
+  </div>
+  <div id="p-state" style="color:var(--muted);font-size:13px"></div>
+  <dl class="kv" id="p-kv"></dl>
+  <div class="form" id="p-form">
+    <label>사용자<input name="user" maxlength="200"></label>
+    <div class="row">
+      <label>전화번호<input name="phone" maxlength="40"></label>
+      <label>입금자명<input name="depositor" maxlength="40"></label>
+    </div>
+    <div class="row">
+      <label>이용료 (원)<input name="fee" inputmode="numeric"></label>
+      <label>만료일<input name="expiresAt" type="date"></label>
+    </div>
+    <div class="row">
+      <label>그룹<input name="group" maxlength="40" list="groups"></label>
+      <label>기종<input name="model" maxlength="40" list="models"></label>
+    </div>
+    <div class="checks">
+      <label><input type="checkbox" name="paid"> 입금</label>
+      <label><input type="checkbox" name="cash"> 현금</label>
+      <label><input type="checkbox" name="sms"> SMS</label>
+      <label><input type="checkbox" name="tester"> 테스터</label>
+    </div>
+    <label>메모<textarea name="memo" rows="3" maxlength="200"></textarea></label>
+    <div style="display:flex;gap:8px;justify-content:space-between">
+      <button class="btn gold" id="p-save">저장</button>
+      <span id="p-toggle"></span>
+    </div>
+    <div id="p-updated" style="font-size:12px;color:var(--dim)"></div>
+  </div>
+  <datalist id="groups"></datalist><datalist id="models"></datalist>
+</aside>
+
+<!-- 확인 창 -->
+<div class="overlay" id="confirm">
+  <div class="modal">
+    <h3 id="c-title"></h3>
+    <p id="c-body"></p>
+    <div class="acts"><button class="btn" id="c-no">취소</button><button class="btn gold" id="c-yes">확인</button></div>
+  </div>
+</div>
+
+<!-- 로그인 -->
+<div class="overlay" id="login">
+  <div class="modal">
+    <h3>classic <span style="color:var(--gold)">pcbang</span></h3>
+    <p>관리자 비밀번호를 넣어 주세요. 이름은 작업 기록에 남습니다.</p>
+    <input id="l-name" placeholder="작업자 이름" maxlength="30" autocomplete="nickname">
+    <input id="l-pw" type="password" placeholder="비밀번호" autocomplete="current-password">
+    <div class="acts"><button class="btn gold" id="l-go">들어가기</button></div>
+    <div id="l-err" style="color:var(--red);font-size:13px;margin-top:8px"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const ONLINE_SEC = 180;      // 마지막 핸드셰이크 3분 이내면 ONLINE
+  const EXPIRING_DAYS = 7;     // 만료 임박 기준
+  const AUTO_MS = 30000;
+
+  const S = {
+    key: localStorage.getItem("cp_key") || "",
+    name: localStorage.getItem("cp_name") || "",
+    data: null, peers: [], view: "all", sel: new Set(), open: null, timer: null, busy: new Set(),
+  };
+
+  // ---------- 공통 ----------
+  function toast(msg, err) {
+    const t = $("#toast");
+    t.textContent = msg; t.className = "toast show" + (err ? " err" : "");
+    clearTimeout(toast.t); toast.t = setTimeout(() => (t.className = "toast"), err ? 6000 : 2500);
+  }
+  async function api(path, opts = {}) {
+    const r = await fetch(path, {
+      ...opts,
+      headers: { "Content-Type": "application/json", "x-admin-key": S.key, "x-admin-name": encodeURIComponent(S.name), ...(opts.headers || {}) },
+    });
+    let j = null; try { j = await r.json(); } catch (e) {}
+    if (r.status === 401) { showLogin("비밀번호가 맞지 않습니다."); throw new Error("wrong_password"); }
+    if (!r.ok) { const e = new Error((j && (j.detail || j.error)) || "HTTP " + r.status); e.body = j; throw e; }
+    return j;
+  }
+  function confirmBox(title, body, yesLabel, danger) {
+    return new Promise((done) => {
+      $("#c-title").textContent = title; $("#c-body").textContent = body;
+      const yes = $("#c-yes"); yes.textContent = yesLabel || "확인";
+      yes.className = "btn " + (danger ? "red" : "gold");
+      $("#confirm").classList.add("show");
+      const close = (v) => { $("#confirm").classList.remove("show"); yes.onclick = no.onclick = null; done(v); };
+      const no = $("#c-no"); yes.onclick = () => close(true); no.onclick = () => close(false);
+    });
+  }
+  const KST = (d) => new Date(new Date(d).getTime() + 9 * 3600e3);
+  function todayStr() { return KST(Date.now()).toISOString().slice(0, 10); }
+  function daysLeft(date) {
+    if (!date) return null;
+    return Math.round((Date.parse(date + "T00:00:00Z") - Date.parse(todayStr() + "T00:00:00Z")) / 86400e3);
+  }
+  function ago(sec) {
+    if (sec == null) return "";
+    if (sec < 60) return sec + "초 전";
+    if (sec < 3600) return Math.floor(sec / 60) + "분 " + (sec % 60) + "초 전";
+    if (sec < 86400) return Math.floor(sec / 3600) + "시간 " + Math.floor((sec % 3600) / 60) + "분 전";
+    return Math.floor(sec / 86400) + "일 전";
+  }
+  const won = (n) => (n == null || n === "" ? "" : Number(n).toLocaleString("ko-KR") + "원");
+  const bytes = (n) => { n = Number(n || 0); const u = ["B", "KB", "MB", "GB", "TB"]; let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return n.toFixed(i ? 1 : 0) + " " + u[i]; };
+
+  function stateOf(p) {
+    if (p.disabled) return "blocked";
+    if (p.handshake == null) return "never";
+    return p.handshake <= ONLINE_SEC ? "online" : "offline";
+  }
+  function isExpiring(p) { const d = daysLeft(p.meta.expiresAt); return d != null && d <= EXPIRING_DAYS; }
+  const routerName = (k) => { const r = S.data && S.data.routers.find((x) => x.key === k); return r ? r.name : k.toUpperCase(); };
+
+  // ---------- 로그인 ----------
+  function showLogin(err) {
+    $("#l-name").value = S.name; $("#l-pw").value = "";
+    $("#l-err").textContent = err || "";
+    $("#login").classList.add("show"); setTimeout(() => (S.name ? $("#l-pw") : $("#l-name")).focus(), 50);
+  }
+  $("#l-go").onclick = () => {
+    S.name = $("#l-name").value.trim() || "관리자"; S.key = $("#l-pw").value;
+    localStorage.setItem("cp_name", S.name); localStorage.setItem("cp_key", S.key);
+    $("#login").classList.remove("show"); $("#who").textContent = S.name; route();
+  };
+  $("#l-pw").onkeydown = (e) => { if (e.key === "Enter") $("#l-go").click(); };
+  $("#logout").onclick = () => { localStorage.removeItem("cp_key"); S.key = ""; showLogin(); };
+
+  // ---------- 데이터 ----------
+  async function load(quiet) {
+    try {
+      const j = await api("/api/peers");
+      S.data = j;
+      S.peers = j.routers.flatMap((r) => r.peers);
+      $("#updated").textContent = KST(j.now).toISOString().slice(11, 19);
+      $("#live-dot").className = "dot " + (j.routers.every((r) => r.ok) ? "g" : "r");
+      for (const r of j.routers) { const el = $("#nav-" + r.key); if (el) el.textContent = r.name; }
+      renderWarns(); renderFilters(); render();
+      if (S.open) { const p = findPeer(S.open.router, S.open.id); if (p) fillPanel(p, true); }
+    } catch (e) {
+      if (e.message !== "wrong_password") {
+        $("#live-dot").className = "dot r";
+        if (e.body && e.body.error === "not_configured") renderWarns(e.body.missing);
+        if (!quiet) toast("불러오기 실패: " + e.message, true);
+      }
+    }
+  }
+  const findPeer = (router, id) => S.peers.find((p) => p.router === router && p.id === id);
+
+  function renderWarns(missingAdmin) {
+    const w = [];
+    if (missingAdmin) w.push(`환경변수 <code>${missingAdmin.map(esc).join(", ")}</code> 가 없습니다.`);
+    const d = S.data;
+    if (d) {
+      if (d.missing && d.missing.length) w.push(`라우터 환경변수가 비어 있습니다: <code>${d.missing.map(esc).join(", ")}</code>`);
+      for (const r of d.routers) if (!r.ok) w.push(`<b>${esc(r.name)}</b> 연결 실패: <code>${esc(r.error)}</code> — 연결 상태 메뉴에서 확인하세요.`);
+      if (d.storage === "missing") w.push("저장소(Upstash Redis)가 연결되지 않아 사용자 정보와 작업 기록을 저장할 수 없습니다. 시작/정지는 됩니다.");
+      if (d.storage === "error") w.push("저장소 읽기 실패: <code>" + esc(d.metaError) + "</code>");
+    }
+    $("#warns").innerHTML = w.map((x) => `<div class="warn">${x}</div>`).join("");
+  }
+
+  function renderFilters() {
+    const keep = (id, opts) => {
+      const el = $(id), v = el.value;
+      el.innerHTML = opts.map(([val, label]) => `<option value="${esc(val)}">${esc(label)}</option>`).join("");
+      if ([...el.options].some((o) => o.value === v)) el.value = v;
+    };
+    const routers = S.data.routers;
+    keep("#f-router", [["", `전체 (${S.peers.length})`], ...routers.map((r) => [r.key, `${r.name} (${r.peers.length})`])]);
+    const uniq = (f) => [...new Set(S.peers.map((p) => p.meta[f]).filter(Boolean))].sort();
+    keep("#f-group", [["", "전체"], ...uniq("group").map((g) => [g, g])]);
+    keep("#f-model", [["", "전체"], ...uniq("model").map((g) => [g, g])]);
+    $("#groups").innerHTML = uniq("group").map((g) => `<option value="${esc(g)}">`).join("");
+    $("#models").innerHTML = uniq("model").map((g) => `<option value="${esc(g)}">`).join("");
+    $("#cnt-all").textContent = S.peers.length;
+    for (const r of routers) { const c = $("#cnt-" + r.key); if (c) c.textContent = r.peers.length; }
+  }
+
+  function scoped() {
+    const fr = S.view === "a" || S.view === "b" ? S.view : $("#f-router").value;
+    return fr ? S.peers.filter((p) => p.router === fr) : S.peers;
+  }
+
+  function visible() {
+    const q = $("#q").value.trim().toLowerCase();
+    const g = $("#f-group").value, m = $("#f-model").value, st = $("#f-state").value;
+    let list = scoped().filter((p) => {
+      if (g && p.meta.group !== g) return false;
+      if (m && p.meta.model !== m) return false;
+      if (st === "expiring" ? !isExpiring(p) : st && stateOf(p) !== st) return false;
+      if (q) {
+        const hay = [p.name, p.comment, p.allowedAddress, p.endpoint, p.meta.user, p.meta.phone, p.meta.depositor, p.meta.group, p.meta.memo].join(" ").toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    const sort = $("#sort").value;
+    const order = { online: 0, offline: 1, never: 2, blocked: 3 };
+    const by = {
+      num: (a, b) => a.router.localeCompare(b.router) || a.num - b.num,
+      exp: (a, b) => (a.meta.expiresAt || "9999").localeCompare(b.meta.expiresAt || "9999") || a.num - b.num,
+      hs: (a, b) => (a.handshake == null ? 1e12 : a.handshake) - (b.handshake == null ? 1e12 : b.handshake) || a.num - b.num,
+      state: (a, b) => order[stateOf(a)] - order[stateOf(b)] || a.num - b.num,
+    };
+    return list.sort(by[sort] || by.num);
+  }
+
+  function render() {
+    if (!S.data) return;
+    const base = scoped();
+    const c = { online: 0, offline: 0, never: 0, blocked: 0 };
+    let exp = 0;
+    for (const p of base) { c[stateOf(p)]++; if (isExpiring(p)) exp++; }
+    const active = $("#f-state").value;
+    const card = (key, cls, label, v, sub) => `<button class="card ${cls} ${active === key ? "on" : ""}" data-state="${key}"><div class="k">${label}</div><div class="v">${v}</div><div class="s">${sub}</div></button>`;
+    $("#cards").innerHTML =
+      card("online", "c-on", "ONLINE", c.online, `현재 범위 ${base.length}개 중`) +
+      card("offline", "c-off", "OFFLINE", c.offline, "확인 필요") +
+      card("never", "", "미접속", c.never, "대기 슬롯") +
+      card("blocked", "", "차단", c.blocked, "비활성(disabled)") +
+      card("expiring", "c-exp", "만료 임박", exp, `${EXPIRING_DAYS}일 이내`);
+
+    const title = S.view === "a" || S.view === "b" ? routerName(S.view) : "전체 회선";
+    const sp = title.split(" ");
+    $("#title").innerHTML = `${esc(sp[0])} <span>${esc(sp.slice(1).join(" "))}</span><small>${base.length}건</small>`;
+
+    const list = visible();
+    const showRouter = !(S.view === "a" || S.view === "b");
+    $("#rows").innerHTML = list.length ? list.map((p, i) => row(p, i + 1, showRouter)).join("") :
+      `<tr><td colspan="18" class="muted" style="padding:30px;text-align:center">조건에 맞는 피어가 없습니다.</td></tr>`;
+    const vis = list.map((p) => p.router + "|" + p.id);
+    $("#sel-all").checked = vis.length > 0 && vis.every((k) => S.sel.has(k));
+    renderBulk();
+  }
+
+  function row(p, n, showRouter) {
+    const st = stateOf(p), m = p.meta, k = p.router + "|" + p.id;
+    const dl = daysLeft(m.expiresAt);
+    let exp = `<span class="muted"><i>미설정</i></span>`;
+    if (m.expiresAt) {
+      const cls = dl < 0 ? "exp-past" : dl <= 3 ? "exp-soon" : dl <= EXPIRING_DAYS ? "exp-week" : "";
+      exp = `<span class="${cls}">${esc(m.expiresAt)}</span> <span class="muted">(${dl < 0 ? "만료" : "D-" + dl})</span>`;
+    }
+    const hs = p.handshake == null ? `<span class="muted">—</span>` : `<span class="${st === "online" ? "hs-on" : "hs-off"}">${ago(p.handshake)}</span>`;
+    const ck = (f, cls, mark) => `<button class="ck ${cls} ${m[f] ? "on" : ""}" data-ck="${f}" data-k="${esc(k)}" title="${f}">${m[f] ? mark : ""}</button>`;
+    const busy = S.busy.has(k);
+    const act = p.disabled
+      ? `<button class="btn green sm" data-act="enable" data-k="${esc(k)}" ${busy ? "disabled" : ""}>${busy ? "처리 중" : "시작"}</button>`
+      : `<button class="btn red sm" data-act="disable" data-k="${esc(k)}" ${busy ? "disabled" : ""}>${busy ? "처리 중" : "정지"}</button>`;
+    const dot = st === "online" ? "g" : st === "offline" ? "r" : "";
+    const userCell = m.user ? esc(m.user) : `<span class="muted">${esc(p.allowedAddress || p.comment || "")}</span>`;
+    return `<tr class="${p.disabled ? "dis" : ""}" data-k="${esc(k)}">
+      <td class="sel"><input type="checkbox" data-sel="${esc(k)}" ${S.sel.has(k) ? "checked" : ""}></td>
+      <td class="num">${n}</td>
+      <td><span class="dot ${dot}"></span></td>
+      <td class="peer" data-open="${esc(k)}">${esc(p.name)}${p.disabled ? '<span class="badge blk">차단</span>' : ""}</td>
+      <td>${showRouter ? esc(routerName(p.router)) : '<span class="muted">' + esc(routerName(p.router)) + "</span>"}</td>
+      <td class="muted">${esc(m.model || "—")}</td>
+      <td>${m.group ? `<span class="tag">${esc(m.group)}</span>` : '<span class="muted">—</span>'}</td>
+      <td class="user" data-open="${esc(k)}">${userCell}</td>
+      <td class="mono">${esc(m.phone || "—")}</td>
+      <td>${esc(m.depositor || "—")}</td>
+      <td class="mono">${m.fee != null && m.fee !== "" ? won(m.fee) : "—"}</td>
+      <td>${ck("paid", "", "✓")}</td><td>${ck("cash", "", "✓")}</td><td>${ck("sms", "sms", "✕")}</td><td>${ck("tester", "tester", "T")}</td>
+      <td>${hs}</td>
+      <td>${exp}</td>
+      <td class="act">${act}</td>
+    </tr>`;
+  }
+
+  function renderBulk() {
+    const n = S.sel.size;
+    $("#bulk").classList.toggle("show", n > 0);
+    $("#bulk-n").textContent = `${n}개 선택`;
+  }
+
+  // ---------- 시작 / 정지 ----------
+  async function toggle(k, action) {
+    const [router, id] = k.split("|");
+    const p = findPeer(router, id);
+    if (!p) return;
+    const verb = action === "disable" ? "정지" : "시작";
+    const who = p.meta.user ? ` (${p.meta.user})` : "";
+    const ok = await confirmBox(`${p.name}${who} ${verb}`, action === "disable"
+      ? `${routerName(router)}의 ${p.name}을(를) 정지합니다. 접속 중인 사용자는 바로 끊깁니다.`
+      : `${routerName(router)}의 ${p.name}을(를) 다시 시작합니다.`, verb, action === "disable");
+    if (!ok) return;
+    S.busy.add(k); render();
+    try {
+      const j = await api("/api/peer", { method: "POST", body: JSON.stringify({ router, id, action, name: p.name }) });
+      Object.assign(p, j.peer, { meta: p.meta });
+      toast(`${p.name} ${verb} 완료`);
+    } catch (e) { if (e.message !== "wrong_password") toast(`${p.name} ${verb} 실패: ${e.message}`, true); }
+    S.busy.delete(k); render();
+    if (S.open && S.open.router === router && S.open.id === id) fillPanel(p, true);
+  }
+
+  async function bulk(action) {
+    const items = [...S.sel].map((k) => { const [router, id] = k.split("|"); const p = findPeer(router, id); return p && { router, id, name: p.name, disabled: p.disabled }; }).filter(Boolean)
+      .filter((x) => (action === "disable" ? !x.disabled : x.disabled));
+    const verb = action === "disable" ? "정지" : "시작";
+    if (!items.length) return toast(`${verb}할 피어가 없습니다. (이미 ${verb}된 상태)`);
+    const ok = await confirmBox(`${items.length}개 ${verb}`, `선택한 피어 ${items.length}개를 ${verb}합니다: ${items.slice(0, 8).map((x) => x.name).join(", ")}${items.length > 8 ? " 외" : ""}`, verb, action === "disable");
+    if (!ok) return;
+    items.forEach((x) => S.busy.add(x.router + "|" + x.id)); render();
+    try {
+      const j = await api("/api/bulk", { method: "POST", body: JSON.stringify({ items, action }) });
+      let fail = 0;
+      for (const r of j.results) {
+        const p = findPeer(r.router, r.id);
+        if (r.ok && p) Object.assign(p, r.peer, { meta: p.meta }); else fail++;
+      }
+      toast(fail ? `${items.length - fail}개 ${verb}, ${fail}개 실패` : `${items.length}개 ${verb} 완료`, fail > 0);
+      if (!fail) S.sel.clear();
+    } catch (e) { if (e.message !== "wrong_password") toast(`${verb} 실패: ${e.message}`, true); }
+    items.forEach((x) => S.busy.delete(x.router + "|" + x.id)); render();
+  }
+
+  // ---------- 메모 ----------
+  async function saveMeta(p, patch, quiet) {
+    const j = await api("/api/meta", { method: "POST", body: JSON.stringify({ router: p.router, name: p.name, meta: patch }) });
+    p.meta = j.meta;
+    if (!quiet) toast(`${p.name} 저장 완료`);
+    renderFilters(); render();
+  }
+
+  function fillPanel(p, keepForm) {
+    S.open = { router: p.router, id: p.id };
+    const st = { online: "ONLINE", offline: "OFFLINE", never: "미접속", blocked: "차단(disabled)" }[stateOf(p)];
+    $("#p-name").textContent = p.name;
+    $("#p-state").textContent = `${routerName(p.router)} · ${st}${p.handshake != null ? " · 핸드셰이크 " + ago(p.handshake) : ""}`;
+    $("#p-kv").innerHTML = [
+      ["허용 주소", p.allowedAddress], ["접속 주소", p.endpoint ? p.endpoint + (p.endpointPort ? ":" + p.endpointPort : "") : "—"],
+      ["받음 / 보냄", bytes(p.rx) + " / " + bytes(p.tx)], ["공개키", p.publicKey], ["comment", p.comment || "—"], ["라우터 ID", p.id],
+    ].map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
+    if (!keepForm) {
+      const f = $("#p-form"), m = p.meta;
+      for (const n of ["user", "phone", "depositor", "fee", "expiresAt", "group", "model", "memo"]) f.querySelector(`[name=${n}]`).value = m[n] == null ? "" : m[n];
+      for (const n of ["paid", "cash", "sms", "tester"]) f.querySelector(`[name=${n}]`).checked = !!m[n];
+    }
+    const k = p.router + "|" + p.id;
+    $("#p-toggle").innerHTML = p.disabled ? `<button class="btn green" data-act="enable" data-k="${esc(k)}">시작</button>` : `<button class="btn red" data-act="disable" data-k="${esc(k)}">정지</button>`;
+    $("#p-updated").textContent = p.meta.updatedAt ? `마지막 수정: ${KST(p.meta.updatedAt).toISOString().slice(0, 16).replace("T", " ")} · ${p.meta.updatedBy || ""}` : "";
+    $("#panel").classList.add("show");
+  }
+  $("#p-close").onclick = () => { $("#panel").classList.remove("show"); S.open = null; };
+  $("#p-save").onclick = async () => {
+    const p = S.open && findPeer(S.open.router, S.open.id);
+    if (!p) return;
+    const f = $("#p-form"), patch = {};
+    for (const n of ["user", "phone", "depositor", "fee", "expiresAt", "group", "model", "memo"]) patch[n] = f.querySelector(`[name=${n}]`).value.trim();
+    for (const n of ["paid", "cash", "sms", "tester"]) patch[n] = f.querySelector(`[name=${n}]`).checked;
+    try { await saveMeta(p, patch); fillPanel(p); } catch (e) { if (e.message !== "wrong_password") toast("저장 실패: " + e.message, true); }
+  };
+
+  // ---------- 이벤트 ----------
+  document.addEventListener("click", async (e) => {
+    const t = e.target.closest("[data-act],[data-open],[data-ck],[data-state]");
+    if (!t) return;
+    if (t.dataset.act) return toggle(t.dataset.k, t.dataset.act);
+    if (t.dataset.open) { const [r, id] = t.dataset.open.split("|"); const p = findPeer(r, id); if (p) fillPanel(p); return; }
+    if (t.dataset.state) { const s = $("#f-state"); s.value = s.value === t.dataset.state ? "" : t.dataset.state; return render(); }
+    if (t.dataset.ck) {
+      const [r, id] = t.dataset.k.split("|"); const p = findPeer(r, id); if (!p) return;
+      const f = t.dataset.ck;
+      try { await saveMeta(p, { [f]: !p.meta[f] }, true); } catch (err) { if (err.message !== "wrong_password") toast("저장 실패: " + err.message, true); }
+    }
+  });
+  $("#rows").addEventListener("change", (e) => {
+    const k = e.target.dataset.sel; if (!k) return;
+    e.target.checked ? S.sel.add(k) : S.sel.delete(k); render();
+  });
+  $("#sel-all").onchange = (e) => {
+    for (const p of visible()) { const k = p.router + "|" + p.id; e.target.checked ? S.sel.add(k) : S.sel.delete(k); }
+    render();
+  };
+  $("#bulk-enable").onclick = () => bulk("enable");
+  $("#bulk-disable").onclick = () => bulk("disable");
+  $("#bulk-clear").onclick = () => { S.sel.clear(); render(); };
+  for (const id of ["#q", "#sort", "#f-router", "#f-group", "#f-model", "#f-state"]) $(id).addEventListener("input", render);
+  $("#refresh").onclick = () => load();
+  $("#auto").onchange = schedule;
+  function schedule() {
+    clearInterval(S.timer);
+    if ($("#auto").checked) S.timer = setInterval(() => { if (!document.hidden && S.key && (S.view === "all" || S.view === "a" || S.view === "b")) load(true); }, AUTO_MS);
+  }
+
+  // ---------- 작업 기록 / 연결 상태 ----------
+  const ACT = { enable: "시작", disable: "정지", meta: "정보 수정" };
+  async function loadLogs() {
+    try {
+      const j = await api("/api/logs");
+      $("#log-rows").innerHTML = j.logs.length ? j.logs.map((l) => `<tr>
+        <td class="mono">${esc(KST(l.at).toISOString().slice(0, 19).replace("T", " "))}</td>
+        <td>${esc(l.who)}</td><td>${esc(routerName(l.router || ""))}</td><td class="mono">${esc(l.peer)}</td>
+        <td>${esc(ACT[l.action] || l.action)}${l.bulk ? ' <span class="muted">(일괄)</span>' : ""}${l.reason ? ' <span class="muted">' + esc(l.reason) + "</span>" : ""}</td>
+        <td>${l.ok ? '<span class="hs-on">성공</span>' : '<span class="hs-off">실패</span> <span class="muted">' + esc(l.error || "") + "</span>"}</td></tr>`).join("")
+        : `<tr><td colspan="6" class="muted" style="padding:30px;text-align:center">기록이 없습니다.</td></tr>`;
+    } catch (e) { if (e.message !== "wrong_password") toast("기록 불러오기 실패: " + e.message, true); }
+  }
+  async function loadHealth() {
+    $("#health").innerHTML = `<div class="box muted">확인 중…</div>`;
+    try {
+      const j = await api("/api/health");
+      const box = j.routers.map((r) => `<div class="box">
+        <h3><span class="dot ${r.ok ? "g" : "r"}"></span> ${esc(r.name)} <span class="muted" style="font-weight:400">${esc(r.url)}</span></h3>
+        <div>${r.ok ? `연결됨 · RouterOS ${esc(r.version)} · ${esc(r.board || "")} · 가동 ${esc(r.uptime || "")}` : `연결 실패: <code>${esc(r.error)}</code>`}</div>
+        <div class="muted" style="margin-top:6px">인터페이스 ${esc(r.iface)} · 피어 범위 peer${r.range[0]} ~ peer${r.range[1]} · 인증서 지문 ${r.pinned ? "고정됨" : '<span style="color:var(--gold)">미설정</span>'}</div>
+        ${r.observedFingerprint ? `<div style="margin-top:8px">라우터가 보낸 인증서 지문 — 이 값을 <code>ROUTER_${r.key.toUpperCase()}_FINGERPRINT</code> 환경변수에 넣으세요:<div class="fp">${esc(r.observedFingerprint)}</div></div>` : ""}
+      </div>`).join("");
+      const extra = `<div class="box"><h3>기타</h3>
+        <div>저장소(Redis): ${j.storage === "ok" ? '<span class="hs-on">연결됨</span>' : '<span class="hs-off">없음</span>'}</div>
+        <div>시작 시 RouterOS 7.24 보정(responder 토글): ${j.enableFix ? "켜짐" : "꺼짐"}</div>
+        <div>만료 자동 정지(매일 01:00): ${j.autoExpire ? "켜짐" : "꺼짐"}</div>
+        ${j.missing.length ? `<div class="warn" style="margin-top:10px">비어 있는 환경변수: <code>${j.missing.map(esc).join(", ")}</code></div>` : ""}</div>`;
+      $("#health").innerHTML = (box || `<div class="warn">설정된 라우터가 없습니다.</div>`) + extra;
+    } catch (e) { if (e.message !== "wrong_password") $("#health").innerHTML = `<div class="warn">확인 실패: ${esc(e.message)}</div>`; }
+  }
+  $("#logs-refresh").onclick = loadLogs;
+  $("#health-refresh").onclick = loadHealth;
+
+  // ---------- 화면 전환 ----------
+  function route() {
+    const v = (location.hash || "#all").slice(1);
+    S.view = ["all", "a", "b", "logs", "settings"].includes(v) ? v : "all";
+    document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("on", a.dataset.view === S.view));
+    const peersView = ["all", "a", "b"].includes(S.view);
+    $("#view-peers").classList.toggle("on", peersView);
+    $("#view-logs").classList.toggle("on", S.view === "logs");
+    $("#view-settings").classList.toggle("on", S.view === "settings");
+    if (!peersView) { $("#panel").classList.remove("show"); S.open = null; }
+    $("#f-router").disabled = S.view !== "all";
+    if (S.view !== "all") $("#f-router").value = "";
+    if (!S.key) return showLogin();
+    if (peersView) { S.data ? render() : null; load(); }
+    if (S.view === "logs") loadLogs();
+    if (S.view === "settings") loadHealth();
+  }
+  window.addEventListener("hashchange", route);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { $("#panel").classList.remove("show"); S.open = null; } });
+  $("#who").textContent = S.name;
+  schedule();
+  route();
+})();
+</script>
+</body>
+</html>
