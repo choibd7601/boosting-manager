@@ -96,6 +96,13 @@ button{cursor:pointer}
 .req .x{border:0;background:transparent;color:var(--muted);padding:0 2px;font-size:15px;line-height:1;flex:none}
 .req .x:hover{color:var(--bad)}
 .c-none{color:var(--muted);font-size:12px;padding:6px}
+.c-info{display:flex;flex-wrap:wrap;gap:4px 8px;padding:5px 10px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line)}
+.c-info span{overflow-wrap:anywhere}
+.c-info .kind{color:var(--accent);font-weight:700}
+.c-info b{color:var(--text);font-family:var(--mono);font-weight:600}
+.unpaid{flex:none;font-size:11px;font-weight:700;color:#fff;background:var(--bad);border-radius:5px;padding:0 6px}
+dialog.wide{width:min(720px,calc(100vw - 32px))}
+.imp-list{max-height:240px;overflow:auto;margin:0;padding:0 0 0 18px;font-size:13px;color:var(--muted)}
 .c-add{display:flex;gap:4px;padding:6px;border-top:1px solid var(--line)}
 .c-add input{flex:1;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:5px 7px;font-size:13px}
 .c-add select{background:var(--bg);border:1px solid var(--line);border-radius:7px;font-size:12px;padding:3px 2px;min-width:0;flex:1}
@@ -226,6 +233,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
   <select class="pick" id="pageSel" aria-label="화면 선택"></select>
   <button class="btn" id="openStaff">직원 관리</button>
   <button class="btn" id="openNotes">게시판<span class="badge" id="badge"></span></button>
+  <button class="btn" id="openImport">일괄 입력</button>
   <button class="btn primary" id="addCustomer">+ 고객 추가</button>
   <span class="sync" id="sync">불러오는 중…</span>
 </header>
@@ -297,14 +305,40 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
     </div>
     <label>캐릭터 이름<input name="char" placeholder="게임 / 캐릭터명"></label>
     <div class="row">
+      <label>육성종류<input name="kind" placeholder="ats버땅"></label>
+      <label>서버<input name="server" placeholder="오렌"></label>
+    </div>
+    <label>육성기간<input name="period" placeholder="01시 ~ 09시 / 11월19일 ~ 12월18일"></label>
+    <label>입금내역<input name="payNote" placeholder="입금완료 / 미입금"></label>
+    <div class="row">
+      <label>계정<input name="account" autocomplete="off"></label>
+      <label>비번<input name="pass" autocomplete="off"></label>
+    </div>
+    <label>본주번호<input name="owner" autocomplete="off"></label>
+    <div class="row">
       <label>다음 결제일<input name="payDate" type="date"></label>
       <label>결제 금액(원)<input name="amount" type="number" min="0" step="1000"></label>
     </div>
-    <label>메모<textarea name="memo" rows="2" placeholder="계정 특이사항 등"></textarea></label>
+    <label>메모<textarea name="memo" rows="4" placeholder="계정 특이사항 등"></textarea></label>
     <div class="acts">
       <button type="button" class="btn danger left" id="delCustomer">고객 삭제</button>
       <button type="button" class="btn" id="cancel">취소</button>
       <button type="submit" class="btn primary">저장</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 일괄 입력 -->
+<dialog id="impDlg" class="wide">
+  <form class="m" method="dialog" id="impForm">
+    <h2>고객 일괄 입력</h2>
+    <p>"1번 / *육성종류: / *서버: / *아이디: …" 형식의 목록을 그대로 붙여넣으세요. 같은 번호·같은 아이디가 이미 있으면 내용만 바꾸고, 빈 칸이면 채우고, 없으면 새로 추가합니다. 요청사항은 그대로 둡니다.</p>
+    <textarea id="impText" rows="12" placeholder="1번&#10;*육성종류: ats&#10;*서버: 오렌&#10;*아이디: …"></textarea>
+    <p id="impInfo"></p>
+    <ol class="imp-list" id="impList"></ol>
+    <div class="acts">
+      <button type="button" class="btn" id="impCancel">취소</button>
+      <button type="submit" class="btn primary" id="impGo" disabled>가져오기</button>
     </div>
   </form>
 </dialog>
@@ -476,7 +510,7 @@ setInterval(async () => {
 function filtered(){
   const q = $("#q").value.trim().toLowerCase();
   const list = sorted();
-  return q ? list.filter(c => (c.name + " " + c.char + " " + c.no).toLowerCase().includes(q)) : list;
+  return q ? list.filter(c => [c.name, c.char, c.no, c.server, c.kind, c.account].join(" ").toLowerCase().includes(q)) : list;
 }
 
 function render(){
@@ -574,8 +608,16 @@ function card(c, s){
     el("button", { class:"c-head", type:"button", title:"고객 정보 수정", onclick: () => openEdit(c) },
       el("span", { class:"c-no" }, c.no),
       el("span", { class:"c-name" }, c.name || "이름 입력"),
-      el("span", { class:"c-char" }, c.char ? "· " + c.char : "")
+      el("span", { class:"c-char" }, [c.server, c.char].filter(Boolean).length ? "· " + [c.server, c.char].filter(Boolean).join(" · ") : ""),
+      /미입금|후불/.test(c.payNote || "") ? el("span", { class:"unpaid" }, (c.payNote || "").includes("후불") ? "후불" : "미입금") : null
     ),
+    (c.kind || c.period) ? el("div", { class:"c-info" },
+      c.kind ? el("span", { class:"kind" }, c.kind) : null,
+      c.period ? el("span", null, c.period) : null) : null,
+    (c.account || c.pass || c.owner) ? el("div", { class:"c-info" },
+      c.account ? el("span", null, "계정 ", el("b", null, c.account)) : null,
+      c.pass ? el("span", null, "비번 ", el("b", null, c.pass)) : null,
+      c.owner ? el("span", null, "본주 ", el("b", null, c.owner)) : null) : null,
     el("div", { class:"c-body" },
       el("div", { class:"c-reqs" }, ul, el("div", { class:"c-add" }, input, el("button", { type:"button", onclick: add, "aria-label":"요청 추가" }, "+"), el("div", { class:"opts" }, selShift, selRep, selWho))),
       el("div", { class:"c-pay" },
@@ -608,6 +650,7 @@ function openEdit(c){
   f.payDate.value = c ? c.payDate : "";
   f.amount.value = c ? c.amount : "";
   f.memo.value = c ? c.memo || "" : "";
+  for (const k of EXTRA) f[k].value = c ? c[k] || "" : "";
   $("#delCustomer").classList.toggle("hidden", !c);
   $("#dlg").showModal();
 }
@@ -618,6 +661,7 @@ $("#form").addEventListener("submit", () => {
   c.no = Math.max(1, parseInt(f.no.value, 10) || 1);
   c.name = f.name.value.trim(); c.char = f.char.value.trim();
   c.payDate = f.payDate.value; c.amount = f.amount.value; c.memo = f.memo.value.trim();
+  for (const k of EXTRA) c[k] = f[k].value.trim();
   touch(c);
   if (!editingId) { const i = sorted().findIndex(x => x.id === c.id); page = Math.floor(i / PER_PAGE); $("#q").value = ""; }
   render();
@@ -630,6 +674,86 @@ $("#delCustomer").addEventListener("click", () => {
 });
 $("#addCustomer").addEventListener("click", () => openEdit(null));
 $("#q").addEventListener("input", () => { page = 0; render(); });
+
+/* ---------- 일괄 입력 ---------- */
+const EXTRA = ["kind", "server", "period", "payNote", "account", "pass", "owner"];
+const FIELD = { "육성종류":"kind", "서버":"server", "아이디":"name", "육성기간":"period", "입금내역":"payNote", "계정":"account", "비번":"pass", "본주번호":"owner", "메모":"memo" };
+
+function ymdFrom(m, d){
+  const now = kstParts().date; let y = +now.slice(0,4); const cm = +now.slice(5,7);
+  if (m - cm > 6) y--; else if (cm - m > 6) y++;
+  return `${y}-${String(m).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+}
+// 육성기간에서 끝나는 날짜를 찾아 결제일로 씀 (날짜가 하나뿐이면 '까지'일 때만)
+function endDate(period){
+  const ds = [...(period || "").matchAll(/(\d{1,2})\s*월\s*(\d{1,2})/g)].map(x => [+x[1], +x[2]]).filter(([m,d]) => m>=1 && m<=12 && d>=1 && d<=31);
+  if (ds.length >= 2 || (ds.length === 1 && /까지/.test(period))) { const [m,d] = ds[ds.length-1]; return ymdFrom(m, d); }
+  return "";
+}
+function amountFrom(t){
+  t = t || "";
+  let m = t.match(/(\d+)\s*만\s*(?:(\d+)\s*천)?/);
+  if (m) return String(+m[1]*10000 + (m[2] ? +m[2]*1000 : 0));
+  m = t.match(/(\d[\d.,]*)\s*원/);
+  return m ? m[1].replace(/[.,]/g, "") : "";
+}
+function parseList(text){
+  const out = []; let cur = null, last = null;
+  for (const raw of text.replace(/\r/g, "").split("\n")) {
+    const line = raw.replace(/\s+$/, "");
+    const head = line.match(/^\s*(\d+)\s*번\s*$/);
+    if (head) { cur = { no: +head[1], memo: "" }; out.push(cur); last = null; continue; }
+    if (!cur) continue;
+    if (/^\s*[-=]{5,}[-=\s]*$/.test(line)) { last = null; continue; }
+    const f = line.match(/^\s*\*\s*([^:：]+?)\s*[:：]\s?(.*)$/) || line.match(/^\s*\*\s*(육성종류|서버|아이디|육성기간|입금내역|계정|비번|본주번호|메모)\s+(.*)$/);
+    if (f && FIELD[f[1].replace(/\s/g, "")]) {
+      const k = FIELD[f[1].replace(/\s/g, "")], v = f[2].trim();
+      if (k === "pass" && cur.pass && !v) { last = null; continue; }   // '*비번:' 이 두 번 있을 때 빈 줄 무시
+      cur[k] = v; last = k; continue;
+    }
+    if (last === "memo") cur.memo += (cur.memo ? "\n" : "") + line.trim();
+    else if (last && line.trim()) cur[last] = (cur[last] ? cur[last] + " " : "") + line.trim();
+  }
+  for (const c of out) {
+    c.memo = (c.memo || "").replace(/\n{3,}/g, "\n\n").trim();
+    c.payDate = endDate(c.period);
+    c.amount = amountFrom(c.payNote);
+  }
+  return out.filter(c => c.name || c.server || c.account);
+}
+
+let parsed = [];
+$("#openImport").addEventListener("click", () => { $("#impText").value = ""; showParsed(); $("#impDlg").showModal(); });
+$("#impCancel").addEventListener("click", () => $("#impDlg").close());
+$("#impText").addEventListener("input", showParsed);
+function showParsed(){
+  parsed = parseList($("#impText").value);
+  $("#impInfo").textContent = parsed.length ? `${parsed.length}명 인식됨` : "";
+  $("#impList").replaceChildren(...parsed.map(c => el("li", null,
+    `${c.no}번 ${c.name || "(아이디 없음)"} · ${c.server || "-"} · ${c.kind || "-"}` + (c.payDate ? ` · 결제일 ${c.payDate}` : ""))));
+  $("#impGo").disabled = !parsed.length;
+}
+$("#impForm").addEventListener("submit", () => {
+  let added = 0, updated = 0;
+  for (const p of parsed) {
+    const name = (p.name || "").trim();
+    let c = customers.find(x => x.no === p.no && (x.name || "").trim() === name && name);
+    if (c) updated++;
+    else {
+      c = customers.find(x => x.no === p.no && !x.name && !x.char && !x.reqs.length);
+      if (!c) { c = blank(p.no); customers.push(c); }
+      added++;
+    }
+    c.no = p.no; c.name = name;
+    for (const k of EXTRA) c[k] = p[k] || "";
+    c.memo = p.memo || "";
+    if (p.payDate) c.payDate = p.payDate;
+    if (p.amount) c.amount = p.amount;
+    touch(c);
+  }
+  page = 0; $("#q").value = ""; render();
+  setTimeout(() => alert(`일괄 입력 완료: 새로 ${added}명, 수정 ${updated}명`), 50);
+});
 
 /* ---------- 근무 전환 ---------- */
 shift = ls.get(LS_SHIFT) || "auto";
