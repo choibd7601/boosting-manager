@@ -82,11 +82,12 @@ button{cursor:pointer}
 .se:first-of-type{padding-left:34px}
 .se:hover{background:var(--panel2)}
 .se.warn{box-shadow:inset 3px 0 0 var(--warn)} .se.bad{box-shadow:inset 3px 0 0 var(--bad)}
-.se .nm{font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.se .nm{flex:none;font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .se .nm small{font-weight:400;color:var(--muted);margin-left:4px}
-.se .ht{color:var(--accent);display:flex;align-items:center;gap:4px;min-width:0}
+.se .ht{flex:none;color:var(--accent);display:flex;align-items:center;gap:4px;min-width:0}
 .se .ht .htx{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.se .msg{color:var(--muted);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:pre-line}
+.se .msg{color:var(--text);opacity:.9;white-space:pre-line;overflow:auto;min-height:0;flex:1 1 auto;font-size:11px;line-height:1.35}
+.se .msg.todo{flex:none;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px}
 .se .msg.todo{color:var(--text)}
 .se .unpaid{align-self:flex-start;font-size:10px;padding:0 4px}
 .fsbtn{margin-left:6px}
@@ -129,6 +130,9 @@ button{cursor:pointer}
 .tag.once{border:1px dashed var(--muted);color:var(--muted)}
 .req .x{border:0;background:transparent;color:var(--muted);padding:0 2px;font-size:15px;line-height:1;flex:none}
 .req .x:hover{color:var(--bad)}
+.c-memo{white-space:pre-line;font-size:12px;line-height:1.45;padding:6px 8px;background:var(--bg);border:1px solid var(--line);border-radius:8px;overflow-wrap:anywhere}
+.hl-item{color:#ff6b6b;font-weight:700}
+.hl-term{color:#4da3ff;font-weight:700}
 .c-none{color:var(--muted);font-size:12px;padding:6px}
 .c-info{display:flex;flex-wrap:wrap;gap:4px 8px;padding:5px 10px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line)}
 .c-info span{overflow-wrap:anywhere}
@@ -655,6 +659,27 @@ function render(){
   if (!list.length) board.append(el("div", { class:"sec-empty" }, secList.length ? (payFilter ? (payFilter === "over" ? "결제일 지난 고객이 없습니다." : "3일 안에 결제할 고객이 없습니다.") : "검색 결과가 없습니다.") : (section === "normal" ? "일반육성" : "ATS") + " 고객이 아직 없습니다. 위쪽 '일괄 입력'으로 목록을 붙여넣거나 '+ 고객 추가'를 누르세요."));
 }
 
+// 메모 강조: 아이템은 빨간색, 게임 용어는 파란색 (긴 단어부터 맞춤)
+const HL_ITEMS = ["미스릴 화살","귀환주문서","혈맹귀환주문서","블레스트 아머 주문서","캐쉬주머니","캐쉬물약","캐시물약","상점물약","이벤물약","이벤용기","파란물약","빨간물약","가벼운빨갱이","가벼운빨","가벼운물약","가벼운용기","가벼운촐기","가벼운와퍼","가벼운거","일반용기","일반물약","일반와퍼","뚱빨갱이","뚱빨","똥빨","빨갱이","빨깽이","빨갱","물약","용기","촐기","강촐","가촐","와퍼","와포","충전석","시간석","깃털","도토리","톱니","변줌","변반","주문서","두루마리","화살","정옥","호박투구","힘투","신투","인형","무화과","고기","상자","전강","아덴"];
+const HL_TERMS = ["그신 2층","그신2층","그신 1층","그신1층","그신","버땅심연","버땅 심연","버땅","심연","풀버프","군업","군법","버서커스","버서","불업","불어스","어스","블레스","헤이스트","헤이","덱업","힘업","바운스","리덕","인첸트 웨폰","ATS","ats","리스","본주","혈맹","아지트","기란","켄트","말섬","웰던","오림","피씨방","PC방","피방","소울","텔포","보탐","잡화","창고","칼질","파티","파탈","데스변신","변신","프리셋","슬롯","날빠","마물","몰이","순간이동","버프"];
+let HL_RE_KIND;
+const HL_RE = (() => {
+  const esc = w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const all = [...HL_ITEMS.map(w => [w, "item"]), ...HL_TERMS.map(w => [w, "term"])].sort((a, b) => b[0].length - a[0].length);
+  HL_RE_KIND = new Map(all.map(([w, k]) => [w.toLowerCase(), k]));
+  return new RegExp(all.map(([w]) => esc(w)).join("|"), "gi");
+})();
+function hl(text){
+  const out = []; let last = 0;
+  text.replace(HL_RE, (m, i) => {
+    if (i > last) out.push(text.slice(last, i));
+    out.push(el("span", { class: HL_RE_KIND.get(m.toLowerCase()) === "item" ? "hl-item" : "hl-term" }, m));
+    last = i + m.length; return m;
+  });
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}
+
 // 전체화면 보기: 1~56번 칸을 한 화면에. 번호가 56을 넘으면 줄이 늘어남
 function renderMonitor(board, list, s){
   const byNo = new Map();
@@ -669,12 +694,11 @@ function renderMonitor(board, list, s){
       const d = daysUntil(c.payDate);
       const state = d == null ? "" : d < 0 ? "bad" : d <= 3 ? "warn" : "";
       const open = (c.reqs || []).filter(r => !isDone(r) && (s === "all" || r.shift === s || r.shift === "all"));
-      const memo1 = (c.memo || "").split("\n").map(x => x.trim()).filter(Boolean).slice(0, 2).join(" / ");
       slot.append(el("div", { class: "se " + state, title: [c.name, c.server, c.hunt, c.memo].filter(Boolean).join("\n"), onclick: () => openEdit(c) },
         el("div", { class:"nm" }, c.name || c.char || "이름 없음", c.server ? el("small", null, c.server) : null),
         (c.hunt || c.normalIp) ? el("div", { class:"ht" }, el("span", { class:"htx" }, c.hunt || ""), c.normalIp ? el("span", { class:"nip" }, "일반IP") : null) : null,
-        open.length ? el("div", { class:"msg todo" }, "▶ " + open.map(r => r.text).join(" · "))
-          : memo1 ? el("div", { class:"msg" }, memo1) : null,
+        open.length ? el("div", { class:"msg todo" }, "▶ " + open.map(r => r.text).join(" · ")) : null,
+        c.memo ? el("div", { class:"msg" }, hl(c.memo)) : null,
         /미입금|후불/.test(c.payNote || "") ? el("span", { class:"unpaid" }, (c.payNote || "").includes("후불") ? "후불" : "미입금") : null
       ));
     }
@@ -690,7 +714,8 @@ function card(c, s){
   const doneN = reqs.filter(isDone).length;
 
   const ul = el("ul", { class:"c-list" });
-  if (!reqs.length) ul.append(el("li", { class:"c-none" }, c.reqs.length ? "이 근무 요청 없음" : "요청사항을 추가하세요"));
+  if (c.memo) ul.append(el("li", { class:"c-memo", title:"고객 메모 (고객 정보에서 수정)" }, hl(c.memo)));
+  if (!reqs.length && !c.memo) ul.append(el("li", { class:"c-none" }, c.reqs.length ? "이 근무 요청 없음" : "요청사항을 추가하세요"));
   for (const r of reqs) {
     const dn = isDone(r);
     ul.append(el("li", { class: "req" + (dn ? " done" : "") },
