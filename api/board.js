@@ -36,7 +36,18 @@ module.exports = async (req, res) => {
   if (req.headers["x-board-key"] !== PASSWORD) {
     return res.status(401).json({ error: "wrong_password" });
   }
-  const KEY = KEYS[(req.query && req.query.kind) || "board"];
+  const kind = (req.query && req.query.kind) || "board";
+  // 고객·게시판·직원을 한 번에 (요청 수를 줄여 빠르게)
+  if (kind === "all" && req.method === "GET") {
+    try {
+      const parse = flat => { const out = []; for (let i = 1; i < (flat || []).length; i += 2) { try { out.push(JSON.parse(flat[i])); } catch (e) {} } return out; };
+      const [b, n, st] = await Promise.all([KEYS.board, KEYS.notes, KEYS.staff].map(k => redis(["HGETALL", k])));
+      return res.status(200).json({ customers: parse(b), notes: parse(n), staff: parse(st) });
+    } catch (e) {
+      return res.status(500).json({ error: "storage", detail: String(e.message || e) });
+    }
+  }
+  const KEY = KEYS[kind];
   if (!KEY) return res.status(400).json({ error: "kind" });
   try {
     if (req.method === "GET") {
