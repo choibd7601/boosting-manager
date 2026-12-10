@@ -48,6 +48,9 @@ button{cursor:pointer}
 .pages{display:flex;flex-wrap:wrap;gap:6px}
 .pages button{border:1px solid var(--line);background:transparent;border-radius:8px;padding:5px 10px;font-family:var(--mono);font-size:13px;color:var(--muted)}
 .pages button[aria-current="true"]{background:var(--panel2);color:var(--text);border-color:var(--accent)}
+.pages button small{opacity:.7;margin-left:4px}
+.pages .pg{display:inline-flex;align-items:center;gap:4px;margin-left:6px;font-family:var(--mono);font-size:13px;color:var(--muted)}
+.pages .pg button{padding:5px 8px}
 .stats{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--muted)}
 .stats b{color:var(--text);font-family:var(--mono)}
 .stats .bad b{color:var(--bad)}
@@ -241,7 +244,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <button class="pinbar hidden" id="pinbar" type="button"></button>
 
 <div class="sub">
-  <nav class="pages" id="pages" aria-label="보드 페이지"></nav>
+  <nav class="pages" id="pages" aria-label="육성종류"></nav>
   <div class="stats" id="stats"></div>
   <div class="view">
     <label>한 화면에
@@ -309,7 +312,10 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
       <label>서버<input name="server" placeholder="오렌"></label>
     </div>
     <label>육성기간<input name="period" placeholder="01시 ~ 09시 / 11월19일 ~ 12월18일"></label>
-    <label>입금내역<input name="payNote" placeholder="입금완료 / 미입금"></label>
+    <div class="row">
+      <label>입금내역<input name="payNote" placeholder="입금완료 / 미입금"></label>
+      <label>휴대폰 번호<input name="phone" type="tel" inputmode="tel" placeholder="010-0000-0000" autocomplete="off"></label>
+    </div>
     <div class="row">
       <label>계정<input name="account" autocomplete="off"></label>
       <label>비번<input name="pass" autocomplete="off"></label>
@@ -496,6 +502,10 @@ async function removeCustomer(c){
 
 // 고객·게시판·직원을 한 번의 요청으로 가져옴 (예전 서버면 세 번을 동시에)
 let lastSnap = "";
+const LS_KIND = "gobap-kind", NOKIND = "(없음)";
+let kindSel = ls.get(LS_KIND) || "";
+// 육성종류 묶음 이름: 띄어쓰기·대소문자 차이는 같은 종류로
+function kindKey(k){ k = (k || "").replace(/\s+/g, "").toLowerCase(); return k || NOKIND; }
 const snap = () => JSON.stringify([customers, notes, staff]);
 async function getAll(){
   try {
@@ -522,8 +532,9 @@ setInterval(async () => {
 /* ---------- 화면 ---------- */
 function filtered(){
   const q = $("#q").value.trim().toLowerCase();
-  const list = sorted();
-  return q ? list.filter(c => [c.name, c.char, c.no, c.server, c.kind, c.account].join(" ").toLowerCase().includes(q)) : list;
+  let list = sorted();
+  if (kindSel) list = list.filter(c => kindKey(c.kind) === kindSel);
+  return q ? list.filter(c => [c.name, c.char, c.no, c.server, c.kind, c.account, c.phone, c.owner].join(" ").toLowerCase().includes(q)) : list;
 }
 
 function render(){
@@ -541,13 +552,18 @@ function render(){
   const pages = Math.max(1, Math.ceil(list.length / PER_PAGE));
   if (page >= pages) page = pages - 1;
 
-  // 페이지 버튼
+  // 육성종류 탭 + 페이지 넘김
   const nav = $("#pages"); nav.replaceChildren();
-  for (let p = 0; p < pages; p++) {
-    const from = list[p*PER_PAGE], to = list[Math.min(list.length, (p+1)*PER_PAGE) - 1];
-    nav.append(el("button", { "aria-current": p === page, onclick: () => { page = p; render(); } },
-      !from ? "1–10" : from === to ? `${from.no}` : `${from.no}–${to.no}`));
-  }
+  const counts = new Map();
+  for (const c of customers) { if (!c.name && !c.char && !c.kind && !c.reqs.length) continue; const k = kindKey(c.kind); counts.set(k, (counts.get(k) || 0) + 1); }
+  if (kindSel && !counts.has(kindSel)) kindSel = "";
+  const tab = (k, label, n) => el("button", { "aria-current": kindSel === k, onclick: () => { kindSel = k; page = 0; ls.set(LS_KIND, k); render(); } }, label, el("small", null, n));
+  nav.append(tab("", "전체", customers.length));
+  [...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a) || a.localeCompare(b)).forEach(k => nav.append(tab(k, k === NOKIND ? "종류 없음" : k, counts.get(k))));
+  if (view.mode === "page" && pages > 1) nav.append(el("span", { class:"pg" },
+    el("button", { "aria-label":"이전 페이지", onclick: () => { page = (page - 1 + pages) % pages; render(); } }, "‹"),
+    `${page + 1}/${pages}`,
+    el("button", { "aria-label":"다음 페이지", onclick: () => { page = (page + 1) % pages; render(); } }, "›")));
 
   // 요약
   let todo = 0, done = 0, soon = 0, over = 0;
@@ -569,7 +585,6 @@ function render(){
   board.style.setProperty("--rows", rows);
   board.classList.toggle("full", view.mode === "full");
   board.classList.toggle("dense", view.mode === "page" && rows >= 3);
-  $("#pages").classList.toggle("hidden", view.mode === "full");
   $("#perPage").value = view.per;
   document.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === view.mode));
   $("#autoWrap").classList.toggle("hidden", view.mode === "full");
@@ -627,7 +642,8 @@ function card(c, s){
     (c.kind || c.period) ? el("div", { class:"c-info" },
       c.kind ? el("span", { class:"kind" }, c.kind) : null,
       c.period ? el("span", null, c.period) : null) : null,
-    (c.account || c.pass || c.owner) ? el("div", { class:"c-info" },
+    (c.phone || c.account || c.pass || c.owner) ? el("div", { class:"c-info" },
+      c.phone ? el("span", null, "휴대폰 ", el("b", null, c.phone)) : null,
       c.account ? el("span", null, "계정 ", el("b", null, c.account)) : null,
       c.pass ? el("span", null, "비번 ", el("b", null, c.pass)) : null,
       c.owner ? el("span", null, "본주 ", el("b", null, c.owner)) : null) : null,
@@ -689,8 +705,8 @@ $("#addCustomer").addEventListener("click", () => openEdit(null));
 $("#q").addEventListener("input", () => { page = 0; render(); });
 
 /* ---------- 일괄 입력 ---------- */
-const EXTRA = ["kind", "server", "period", "payNote", "account", "pass", "owner"];
-const FIELD = { "육성종류":"kind", "서버":"server", "아이디":"name", "육성기간":"period", "입금내역":"payNote", "계정":"account", "비번":"pass", "본주번호":"owner", "메모":"memo" };
+const EXTRA = ["kind", "server", "period", "payNote", "phone", "account", "pass", "owner"];
+const FIELD = { "육성종류":"kind", "서버":"server", "아이디":"name", "육성기간":"period", "입금내역":"payNote", "계정":"account", "비번":"pass", "본주번호":"owner", "메모":"memo", "휴대폰":"phone", "휴대폰번호":"phone", "핸드폰":"phone", "전화번호":"phone", "연락처":"phone" };
 
 function ymdFrom(m, d){
   const now = kstParts().date; let y = +now.slice(0,4); const cm = +now.slice(5,7);
@@ -718,7 +734,7 @@ function parseList(text){
     if (head) { cur = { no: +head[1], memo: "" }; out.push(cur); last = null; continue; }
     if (!cur) continue;
     if (/^\s*[-=]{5,}[-=\s]*$/.test(line)) { last = null; continue; }
-    const f = line.match(/^\s*\*\s*([^:：]+?)\s*[:：]\s?(.*)$/) || line.match(/^\s*\*\s*(육성종류|서버|아이디|육성기간|입금내역|계정|비번|본주번호|메모)\s+(.*)$/);
+    const f = line.match(/^\s*\*\s*([^:：]+?)\s*[:：]\s?(.*)$/) || line.match(/^\s*\*\s*(육성종류|서버|아이디|육성기간|입금내역|계정|비번|본주번호|메모|휴대폰번호|휴대폰|핸드폰|전화번호|연락처)\s+(.*)$/);
     if (f && FIELD[f[1].replace(/\s/g, "")]) {
       const k = FIELD[f[1].replace(/\s/g, "")], v = f[2].trim();
       if (k === "pass" && cur.pass && !v) { last = null; continue; }   // '*비번:' 이 두 번 있을 때 빈 줄 무시
