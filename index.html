@@ -49,6 +49,11 @@ button{cursor:pointer}
 .pages button{border:1px solid var(--line);background:transparent;border-radius:8px;padding:5px 10px;font-family:var(--mono);font-size:13px;color:var(--muted)}
 .pages button[aria-current="true"]{background:var(--panel2);color:var(--text);border-color:var(--accent)}
 .pages button small{opacity:.7;margin-left:4px}
+.payf{border:1px solid var(--line);background:transparent;border-radius:8px;padding:3px 9px;font:inherit;color:inherit;cursor:pointer}
+.payf.warn{color:var(--warn)} .payf.bad{color:var(--bad)}
+.payf.warn[aria-pressed="true"]{background:var(--warn);color:#1a1200;border-color:var(--warn)}
+.payf.bad[aria-pressed="true"]{background:var(--bad);color:#fff;border-color:var(--bad)}
+.payf.clear{color:var(--muted)}
 .pages .sep{width:1px;align-self:stretch;background:var(--line);margin:0 4px}
 .secsw{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .secsw button{border:0;background:transparent;padding:7px 14px;font-weight:700;color:var(--muted)}
@@ -60,6 +65,8 @@ button{cursor:pointer}
 .stats b{color:var(--text);font-family:var(--mono)}
 .stats .bad b{color:var(--bad)}
 .stats .warn b{color:var(--warn)}
+.stats .payf[aria-pressed="true"] b{color:inherit}
+.stats{align-items:center}
 
 /* 보드: 넓은 화면에서는 5×2 = 10칸이 한 화면에 균등하게 */
 .board{--cols:5;--rows:2;flex:1;min-height:0;overflow:auto;display:grid;gap:10px;padding:0 16px 16px;grid-template-columns:repeat(var(--cols),minmax(0,1fr));grid-template-rows:repeat(var(--rows),minmax(0,1fr))}
@@ -402,7 +409,7 @@ function el(tag, attrs, ...kids){
     if (v == null || v === false) continue;
     if (k === "class") n.className = v;
     else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
-    else n.setAttribute(k, v === true ? "" : v);
+    else n.setAttribute(k, v === true ? (k.startsWith("aria-") ? "true" : "") : v);
   }
   for (const c of kids.flat()) if (c != null && c !== false) n.append(c.nodeType ? c : String(c));
   return n;
@@ -518,6 +525,7 @@ async function removeCustomer(c){
 let lastSnap = "";
 const LS_KIND = "gobap-kind", NOKIND = "(없음)";
 let kindSel = ls.get(LS_KIND) || "";
+let payFilter = "";   // "" | "soon"(결제 임박 3일) | "over"(결제일 지남)
 // 육성종류 묶음 이름: 띄어쓰기·대소문자 차이는 같은 종류로
 function kindKey(k){ k = (k || "").replace(/\s+/g, "").toLowerCase(); return k || NOKIND; }
 const snap = () => JSON.stringify([customers, notes, staff]);
@@ -548,6 +556,7 @@ function filtered(){
   const q = $("#q").value.trim().toLowerCase();
   let list = sorted();
   if (kindSel) list = list.filter(c => kindKey(c.kind) === kindSel);
+  if (payFilter) list = list.filter(c => { const d = daysUntil(c.payDate); return d != null && (payFilter === "over" ? d < 0 : d >= 0 && d <= 3); });
   return q ? list.filter(c => [c.name, c.char, c.no, c.server, c.kind, c.account, c.phone, c.owner].join(" ").toLowerCase().includes(q)) : list;
 }
 
@@ -585,6 +594,8 @@ function render(){
     [...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a) || a.localeCompare(b)).forEach(k => nav.append(tab(k, k === NOKIND ? "종류 없음" : k, counts.get(k))));
   }
 
+  const payBtn = (k, cls, label, n) => el("button", { type:"button", class:"payf " + cls, "aria-pressed": String(payFilter === k), title:"누르면 해당 고객만 보기",
+    onclick: () => { payFilter = payFilter === k ? "" : k; page = 0; render(); } }, label, el("b", null, n));
   // 요약
   let todo = 0, done = 0, soon = 0, over = 0;
   for (const c of secList) {
@@ -592,12 +603,13 @@ function render(){
     const d = daysUntil(c.payDate);
     if (d != null) { if (d < 0) over++; else if (d <= 3) soon++; }
   }
-  $("#stats").replaceChildren(
+  $("#stats").replaceChildren(...[
     el("span", null, (section === "normal" ? "일반육성" : "ATS") + " 고객 ", el("b", null, secList.length), "명"),
     el("span", null, (s==="day"?"낮근무":s==="night"?"밤근무":"전체")+" 요청 ", el("b", null, `${done}/${done+todo}`), " 완료"),
-    el("span", {class:"warn"}, "결제 임박(3일) ", el("b", null, soon)),
-    el("span", {class:"bad"}, "결제일 지남 ", el("b", null, over))
-  );
+    payBtn("soon", "warn", "결제 임박(3일) ", soon),
+    payBtn("over", "bad", "결제일 지남 ", over),
+    payFilter ? el("button", { type:"button", class:"payf clear", onclick: () => { payFilter = ""; page = 0; render(); } }, "× 전체 보기") : null
+  ].filter(Boolean));
 
   const board = $("#board"); board.replaceChildren();
   const [cols, rows] = LAYOUTS[view.per];
@@ -610,7 +622,7 @@ function render(){
   $("#autoWrap").classList.toggle("hidden", view.mode === "full");
   $("#auto").checked = view.auto; $("#autoSec").value = view.sec;
   list.slice(page*PER_PAGE, (page+1)*PER_PAGE).forEach(c => board.append(card(c, s)));
-  if (!list.length) board.append(el("div", { class:"sec-empty" }, secList.length ? "검색 결과가 없습니다." : (section === "normal" ? "일반육성" : "ATS") + " 고객이 아직 없습니다. 위쪽 '일괄 입력'으로 목록을 붙여넣거나 '+ 고객 추가'를 누르세요."));
+  if (!list.length) board.append(el("div", { class:"sec-empty" }, secList.length ? (payFilter ? (payFilter === "over" ? "결제일 지난 고객이 없습니다." : "3일 안에 결제할 고객이 없습니다.") : "검색 결과가 없습니다.") : (section === "normal" ? "일반육성" : "ATS") + " 고객이 아직 없습니다. 위쪽 '일괄 입력'으로 목록을 붙여넣거나 '+ 고객 추가'를 누르세요."));
 }
 
 function card(c, s){
@@ -809,7 +821,7 @@ $("#impForm").addEventListener("submit", () => {
 
 /* ---------- 구역 전환 (ATS / 일반육성) ---------- */
 document.querySelectorAll("[data-sec]").forEach(b => b.addEventListener("click", () => {
-  section = b.dataset.sec; ls.set(LS_SEC, section); page = 0; kindSel = ""; ls.set(LS_KIND, ""); render();
+  section = b.dataset.sec; ls.set(LS_SEC, section); page = 0; kindSel = ""; payFilter = ""; ls.set(LS_KIND, ""); render();
 }));
 
 /* ---------- 근무 전환 ---------- */
