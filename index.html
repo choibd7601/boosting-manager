@@ -49,6 +49,11 @@ button{cursor:pointer}
 .pages button{border:1px solid var(--line);background:transparent;border-radius:8px;padding:5px 10px;font-family:var(--mono);font-size:13px;color:var(--muted)}
 .pages button[aria-current="true"]{background:var(--panel2);color:var(--text);border-color:var(--accent)}
 .pages button small{opacity:.7;margin-left:4px}
+.pages .sep{width:1px;align-self:stretch;background:var(--line);margin:0 4px}
+.secsw{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.secsw button{border:0;background:transparent;padding:7px 14px;font-weight:700;color:var(--muted)}
+.secsw button[aria-pressed="true"]{background:var(--accent);color:#04121f}
+.sec-empty{grid-column:1/-1;padding:40px 20px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:14px}
 .pages .pg{display:inline-flex;align-items:center;gap:4px;margin-left:6px;font-family:var(--mono);font-size:13px;color:var(--muted)}
 .pages .pg button{padding:5px 8px}
 .stats{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--muted)}
@@ -225,6 +230,10 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 
 <header class="top">
   <div class="brand">고밥<span>육성관리</span> 현황판</div>
+  <div class="secsw" role="group" aria-label="구역 선택">
+    <button type="button" data-sec="ats">ATS</button>
+    <button type="button" data-sec="normal">일반육성</button>
+  </div>
   <div class="clock" id="clock">--</div>
   <div class="seg" role="group" aria-label="근무 선택">
     <button class="d" data-shift="day">낮근무 09–21</button>
@@ -337,7 +346,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <!-- 일괄 입력 -->
 <dialog id="impDlg" class="wide">
   <form class="m" method="dialog" id="impForm">
-    <h2>고객 일괄 입력</h2>
+    <h2 id="impTitle">고객 일괄 입력</h2>
     <p>"1번 / *육성종류: / *서버: / *아이디: …" 형식의 목록을 그대로 붙여넣으세요. 같은 번호·같은 아이디가 이미 있으면 내용만 바꾸고, 빈 칸이면 채우고, 없으면 새로 추가합니다. 요청사항은 그대로 둡니다.</p>
     <textarea id="impText" rows="12" placeholder="1번&#10;*육성종류: ats&#10;*서버: 오렌&#10;*아이디: …"></textarea>
     <p id="impInfo"></p>
@@ -427,7 +436,12 @@ const shortDate = ymd => ymd ? ymd.slice(5).replace("-", ".") : "-";
 /* ---------- 데이터 ---------- */
 function blank(no){ return { id: uid(), no, name:"", char:"", payDate:"", amount:"", memo:"", reqs:[], updated: Date.now() }; }
 function seed(){ return Array.from({length:20}, (_,i) => blank(i+1)); }
-function sorted(){ return [...customers].sort((a,b)=>a.no-b.no); }
+// 구역: ATS(기본) / 일반육성. 예전에 들어간 고객은 section이 없으므로 ATS
+const LS_SEC = "gobap-section";
+let section = (() => { try { return localStorage.getItem(LS_SEC) === "normal" ? "normal" : "ats"; } catch(e) { return "ats"; } })();
+const secOf = c => c.section === "normal" ? "normal" : "ats";
+const inSec = () => customers.filter(c => secOf(c) === section);
+function sorted(){ return inSec().sort((a,b)=>a.no-b.no); }
 function isDone(r){ return r.repeat === "daily" ? r.done === workDay() : !!r.done; }
 
 async function api(method, body, qs="", kind="board"){
@@ -552,28 +566,34 @@ function render(){
   const pages = Math.max(1, Math.ceil(list.length / PER_PAGE));
   if (page >= pages) page = pages - 1;
 
-  // 육성종류 탭 + 페이지 넘김
+  // 번호 묶음(페이지) 버튼, 그 뒤에 육성종류 탭
+  document.querySelectorAll("[data-sec]").forEach(b => b.setAttribute("aria-pressed", b.dataset.sec === section));
+  const secList = inSec();
   const nav = $("#pages"); nav.replaceChildren();
+  if (view.mode === "page" && list.length) for (let p = 0; p < pages; p++) {
+    const from = list[p*PER_PAGE], to = list[Math.min(list.length, (p+1)*PER_PAGE) - 1];
+    nav.append(el("button", { "aria-current": p === page, onclick: () => { page = p; render(); } },
+      !from ? "-" : from === to ? `${from.no}` : `${from.no}–${to.no}`));
+  }
   const counts = new Map();
-  for (const c of customers) { if (!c.name && !c.char && !c.kind && !c.reqs.length) continue; const k = kindKey(c.kind); counts.set(k, (counts.get(k) || 0) + 1); }
-  if (kindSel && !counts.has(kindSel)) kindSel = "";
-  const tab = (k, label, n) => el("button", { "aria-current": kindSel === k, onclick: () => { kindSel = k; page = 0; ls.set(LS_KIND, k); render(); } }, label, el("small", null, n));
-  nav.append(tab("", "전체", customers.length));
-  [...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a) || a.localeCompare(b)).forEach(k => nav.append(tab(k, k === NOKIND ? "종류 없음" : k, counts.get(k))));
-  if (view.mode === "page" && pages > 1) nav.append(el("span", { class:"pg" },
-    el("button", { "aria-label":"이전 페이지", onclick: () => { page = (page - 1 + pages) % pages; render(); } }, "‹"),
-    `${page + 1}/${pages}`,
-    el("button", { "aria-label":"다음 페이지", onclick: () => { page = (page + 1) % pages; render(); } }, "›")));
+  for (const c of secList) { if (!c.name && !c.char && !c.kind && !c.reqs.length) continue; const k = kindKey(c.kind); counts.set(k, (counts.get(k) || 0) + 1); }
+  if (kindSel && !counts.has(kindSel)) { kindSel = ""; }
+  if (counts.size > 1 || kindSel) {
+    if (nav.children.length) nav.append(el("span", { class:"sep" }));
+    const tab = (k, label, n) => el("button", { "aria-current": kindSel === k, onclick: () => { kindSel = k; page = 0; ls.set(LS_KIND, k); render(); } }, label, el("small", null, n));
+    nav.append(tab("", "전체", secList.length));
+    [...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a) || a.localeCompare(b)).forEach(k => nav.append(tab(k, k === NOKIND ? "종류 없음" : k, counts.get(k))));
+  }
 
   // 요약
   let todo = 0, done = 0, soon = 0, over = 0;
-  for (const c of customers) {
+  for (const c of secList) {
     for (const r of c.reqs) if (s === "all" || r.shift === s || r.shift === "all") { isDone(r) ? done++ : todo++; }
     const d = daysUntil(c.payDate);
     if (d != null) { if (d < 0) over++; else if (d <= 3) soon++; }
   }
   $("#stats").replaceChildren(
-    el("span", null, "고객 ", el("b", null, customers.length), "명"),
+    el("span", null, (section === "normal" ? "일반육성" : "ATS") + " 고객 ", el("b", null, secList.length), "명"),
     el("span", null, (s==="day"?"낮근무":s==="night"?"밤근무":"전체")+" 요청 ", el("b", null, `${done}/${done+todo}`), " 완료"),
     el("span", {class:"warn"}, "결제 임박(3일) ", el("b", null, soon)),
     el("span", {class:"bad"}, "결제일 지남 ", el("b", null, over))
@@ -590,6 +610,7 @@ function render(){
   $("#autoWrap").classList.toggle("hidden", view.mode === "full");
   $("#auto").checked = view.auto; $("#autoSec").value = view.sec;
   list.slice(page*PER_PAGE, (page+1)*PER_PAGE).forEach(c => board.append(card(c, s)));
+  if (!list.length) board.append(el("div", { class:"sec-empty" }, secList.length ? "검색 결과가 없습니다." : (section === "normal" ? "일반육성" : "ATS") + " 고객이 아직 없습니다. 위쪽 '일괄 입력'으로 목록을 붙여넣거나 '+ 고객 추가'를 누르세요."));
 }
 
 function card(c, s){
@@ -671,7 +692,7 @@ function card(c, s){
 function openEdit(c){
   editingId = c ? c.id : null;
   const f = $("#form");
-  const nextNo = customers.reduce((m,x)=>Math.max(m,x.no),0) + 1;
+  const nextNo = inSec().reduce((m,x)=>Math.max(m,x.no),0) + 1;
   $("#dlgTitle").textContent = c ? `${c.no}번 고객 정보` : "새 고객 추가";
   f.no.value = c ? c.no : nextNo;
   f.name.value = c ? c.name : "";
@@ -686,7 +707,7 @@ function openEdit(c){
 $("#form").addEventListener("submit", () => {
   const f = $("#form");
   let c = customers.find(x => x.id === editingId);
-  if (!c) { c = blank(0); customers.push(c); }
+  if (!c) { c = blank(0); c.section = section; customers.push(c); }
   c.no = Math.max(1, parseInt(f.no.value, 10) || 1);
   c.name = f.name.value.trim(); c.char = f.char.value.trim();
   c.payDate = f.payDate.value; c.amount = f.amount.value; c.memo = f.memo.value.trim();
@@ -752,7 +773,7 @@ function parseList(text){
 }
 
 let parsed = [];
-$("#openImport").addEventListener("click", () => { $("#impText").value = ""; showParsed(); $("#impDlg").showModal(); });
+$("#openImport").addEventListener("click", () => { $("#impTitle").textContent = (section === "normal" ? "일반육성" : "ATS") + " 고객 일괄 입력"; $("#impText").value = ""; showParsed(); $("#impDlg").showModal(); });
 $("#impCancel").addEventListener("click", () => $("#impDlg").close());
 $("#impText").addEventListener("input", showParsed);
 function showParsed(){
@@ -766,11 +787,13 @@ $("#impForm").addEventListener("submit", () => {
   let added = 0, updated = 0;
   for (const p of parsed) {
     const name = (p.name || "").trim();
-    let c = customers.find(x => x.no === p.no && (x.name || "").trim() === name && name);
+    const pool = inSec();
+    let c = pool.find(x => x.no === p.no && (x.name || "").trim() === name && name);
     if (c) updated++;
     else {
-      c = customers.find(x => x.no === p.no && !x.name && !x.char && !x.reqs.length);
+      c = pool.find(x => x.no === p.no && !x.name && !x.char && !x.reqs.length);
       if (!c) { c = blank(p.no); customers.push(c); }
+      c.section = section;
       added++;
     }
     c.no = p.no; c.name = name;
@@ -783,6 +806,11 @@ $("#impForm").addEventListener("submit", () => {
   page = 0; $("#q").value = ""; render();
   setTimeout(() => alert(`일괄 입력 완료: 새로 ${added}명, 수정 ${updated}명`), 50);
 });
+
+/* ---------- 구역 전환 (ATS / 일반육성) ---------- */
+document.querySelectorAll("[data-sec]").forEach(b => b.addEventListener("click", () => {
+  section = b.dataset.sec; ls.set(LS_SEC, section); page = 0; kindSel = ""; ls.set(LS_KIND, ""); render();
+}));
 
 /* ---------- 근무 전환 ---------- */
 shift = ls.get(LS_SHIFT) || "auto";
