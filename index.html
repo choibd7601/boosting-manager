@@ -443,11 +443,12 @@ function setSync(text, cls){ const s = $("#sync"); s.textContent = text; s.class
 async function load(){
   key = ls.get(LS_KEY) || "";
   try {
-    const j = await api("GET");
+    const j = await getAll();
     mode = "server";
     customers = j.customers || [];
-    try { notes = (await api("GET", null, "", "notes")).items || []; } catch(_) {}
-    try { staff = (await api("GET", null, "", "staff")).items || []; } catch(_) {}
+    notes = j.notes || [];
+    staff = j.staff || [];
+    lastSnap = snap();
     if (!customers.length) { customers = seed(); await api("POST", {customers}); }
     setSync("● 공유 저장 중");
   } catch (e) {
@@ -493,16 +494,28 @@ async function removeCustomer(c){
   render();
 }
 
+// 고객·게시판·직원을 한 번의 요청으로 가져옴 (예전 서버면 세 번을 동시에)
+let lastSnap = "";
+const snap = () => JSON.stringify([customers, notes, staff]);
+async function getAll(){
+  try {
+    const j = await api("GET", null, "", "all");
+    if (j && j.customers && j.notes && j.staff) return j;
+  } catch(e) { if (e.code === 401 || e.code === 501) throw e; }
+  const [b, n, st] = await Promise.all([api("GET"), api("GET", null, "", "notes").catch(() => ({})), api("GET", null, "", "staff").catch(() => ({}))]);
+  return { customers: b.customers || [], notes: n.items || [], staff: st.items || [] };
+}
+
 // 다른 근무자가 바꾼 내용을 20초마다 가져옴 (입력 중이면 건너뜀)
 setInterval(async () => {
   if (mode !== "server" || dirty.size || document.hidden) return;
   const a = document.activeElement;
   if (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.tagName === "SELECT") || $("#dlg").open) return;
   try {
-    const j = await api("GET"); customers = j.customers || customers;
-    const n = await api("GET", null, "", "notes"); notes = n.items || notes;
-    const st = await api("GET", null, "", "staff"); staff = st.items || staff;
-    render(); renderNotes();
+    const j = await getAll();
+    customers = j.customers || customers; notes = j.notes || notes; staff = j.staff || staff;
+    const now = snap();
+    if (now !== lastSnap) { lastSnap = now; render(); renderNotes(); }   // 바뀐 게 없으면 화면을 다시 그리지 않음
   } catch(e){}
 }, 20000);
 
