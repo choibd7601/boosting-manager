@@ -84,7 +84,8 @@ button{cursor:pointer}
 .se.warn{box-shadow:inset 3px 0 0 var(--warn)} .se.bad{box-shadow:inset 3px 0 0 var(--bad)}
 .se .nm{font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .se .nm small{font-weight:400;color:var(--muted);margin-left:4px}
-.se .ht{color:var(--accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.se .ht{color:var(--accent);display:flex;align-items:center;gap:4px;min-width:0}
+.se .ht .htx{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .se .msg{color:var(--muted);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:pre-line}
 .se .msg.todo{color:var(--text)}
 .se .unpaid{align-self:flex-start;font-size:10px;padding:0 4px}
@@ -132,6 +133,7 @@ button{cursor:pointer}
 .c-info{display:flex;flex-wrap:wrap;gap:4px 8px;padding:5px 10px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line)}
 .c-info span{overflow-wrap:anywhere}
 .c-info .kind{color:var(--accent);font-weight:700}
+.nip{margin-left:auto;flex:none;color:#4da3ff;font-weight:700;border:1px solid #4da3ff;border-radius:5px;padding:0 5px;font-size:11px;line-height:16px}
 .c-info b{color:var(--text);font-family:var(--mono);font-weight:600}
 .unpaid{flex:none;font-size:11px;font-weight:700;color:#fff;background:var(--bad);border-radius:5px;padding:0 6px}
 dialog.wide{width:min(720px,calc(100vw - 32px))}
@@ -193,6 +195,8 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 .m h2{margin:0;font-size:18px}
 .m label{display:grid;gap:4px;font-size:13px;color:var(--muted)}
 .m input,.m textarea{background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:8px 10px;color:var(--text);font:inherit;width:100%}
+.m label.chk{display:flex;align-items:center;gap:8px;color:var(--text);cursor:pointer}
+.m label.chk input{width:auto;accent-color:#4da3ff}
 .m .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .m .acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .m .acts .left{margin-right:auto}
@@ -348,6 +352,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
       <label>서버<input name="server" placeholder="오렌"></label>
     </div>
     <label>사냥터<input name="hunt" placeholder="버땅 심연 / 그신 2층"></label>
+    <label class="chk"><input type="checkbox" name="normalIp"> 일반아이피</label>
     <label>육성기간<input name="period" placeholder="01시 ~ 09시 / 11월19일 ~ 12월18일"></label>
     <div class="row">
       <label>입금내역<input name="payNote" placeholder="입금완료 / 미입금"></label>
@@ -667,7 +672,7 @@ function renderMonitor(board, list, s){
       const memo1 = (c.memo || "").split("\n").map(x => x.trim()).filter(Boolean).slice(0, 2).join(" / ");
       slot.append(el("div", { class: "se " + state, title: [c.name, c.server, c.hunt, c.memo].filter(Boolean).join("\n"), onclick: () => openEdit(c) },
         el("div", { class:"nm" }, c.name || c.char || "이름 없음", c.server ? el("small", null, c.server) : null),
-        c.hunt ? el("div", { class:"ht" }, c.hunt) : null,
+        (c.hunt || c.normalIp) ? el("div", { class:"ht" }, el("span", { class:"htx" }, c.hunt || ""), c.normalIp ? el("span", { class:"nip" }, "일반IP") : null) : null,
         open.length ? el("div", { class:"msg todo" }, "▶ " + open.map(r => r.text).join(" · "))
           : memo1 ? el("div", { class:"msg" }, memo1) : null,
         /미입금|후불/.test(c.payNote || "") ? el("span", { class:"unpaid" }, (c.payNote || "").includes("후불") ? "후불" : "미입금") : null
@@ -724,10 +729,11 @@ function card(c, s){
       el("span", { class:"c-char" }, [c.server, c.char].filter(Boolean).length ? "· " + [c.server, c.char].filter(Boolean).join(" · ") : ""),
       /미입금|후불/.test(c.payNote || "") ? el("span", { class:"unpaid" }, (c.payNote || "").includes("후불") ? "후불" : "미입금") : null
     ),
-    (c.kind || c.period || c.hunt) ? el("div", { class:"c-info" },
+    (c.kind || c.period || c.hunt || c.normalIp) ? el("div", { class:"c-info" },
       c.kind ? el("span", { class:"kind" }, c.kind) : null,
       c.hunt ? el("span", null, "사냥터 ", el("b", null, c.hunt)) : null,
-      c.period ? el("span", null, c.period) : null) : null,
+      c.period ? el("span", null, c.period) : null,
+      c.normalIp ? el("span", { class:"nip" }, "일반IP") : null) : null,
     (c.phone || c.account || c.pass || c.owner) ? el("div", { class:"c-info" },
       c.phone ? el("span", null, "휴대폰 ", el("b", null, c.phone)) : null,
       c.account ? el("span", null, "계정 ", el("b", null, c.account)) : null,
@@ -760,12 +766,13 @@ function openEdit(c){
   const nextNo = inSec().reduce((m,x)=>Math.max(m,x.no),0) + 1;
   $("#dlgTitle").textContent = c ? `${c.no}번 고객 정보` : "새 고객 추가";
   f.no.value = c ? c.no : nextNo;
-  f.name.value = c ? c.name : "";
-  f.char.value = c ? c.char : "";
-  f.payDate.value = c ? c.payDate : "";
-  f.amount.value = c ? c.amount : "";
+  f.name.value = c ? c.name || "" : "";
+  f.char.value = c ? c.char || "" : "";
+  f.payDate.value = c ? c.payDate || "" : "";
+  f.amount.value = c ? c.amount || "" : "";
   f.memo.value = c ? c.memo || "" : "";
   for (const k of EXTRA) f[k].value = c ? c[k] || "" : "";
+  f.normalIp.checked = !!(c && c.normalIp);
   $("#delCustomer").classList.toggle("hidden", !c);
   $("#dlg").showModal();
 }
@@ -777,6 +784,7 @@ $("#form").addEventListener("submit", () => {
   c.name = f.name.value.trim(); c.char = f.char.value.trim();
   c.payDate = f.payDate.value; c.amount = f.amount.value; c.memo = f.memo.value.trim();
   for (const k of EXTRA) c[k] = f[k].value.trim();
+  c.normalIp = f.normalIp.checked;
   touch(c);
   if (!editingId) { const i = sorted().findIndex(x => x.id === c.id); page = Math.floor(i / PER_PAGE); $("#q").value = ""; }
   render();
