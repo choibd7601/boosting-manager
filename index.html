@@ -71,6 +71,24 @@ button{cursor:pointer}
 /* 보드: 넓은 화면에서는 5×2 = 10칸이 한 화면에 균등하게 */
 .board{--cols:5;--rows:2;flex:1;min-height:0;overflow:auto;display:grid;gap:10px;padding:0 16px 16px;grid-template-columns:repeat(var(--cols),minmax(0,1fr));grid-template-rows:repeat(var(--rows),minmax(0,1fr))}
 .board.full{grid-template-rows:none;grid-auto-rows:minmax(360px,auto)}
+/* 전체화면 보기: 가로 8칸 × 세로 7칸(56번), 같은 번호는 한 칸에 위·아래로 */
+.board.monitor{grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(var(--mrows),minmax(0,1fr));gap:4px;padding:0 8px 8px}
+.slot{background:var(--panel);border:1px solid var(--line);border-radius:8px;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;position:relative}
+.slot.empty{background:transparent;border-style:dashed}
+.slot>.sn{position:absolute;top:3px;left:4px;font-family:var(--mono);font-weight:700;font-size:12px;background:var(--bg);border-radius:5px;padding:0 5px;z-index:1}
+.slot.empty>.sn{color:var(--muted)}
+.se{flex:1;min-height:0;display:flex;flex-direction:column;gap:1px;padding:3px 6px 3px 6px;cursor:pointer;overflow:hidden;font-size:12px;line-height:1.3}
+.se+.se{border-top:1px dashed var(--line)}
+.se:first-of-type{padding-left:34px}
+.se:hover{background:var(--panel2)}
+.se.warn{box-shadow:inset 3px 0 0 var(--warn)} .se.bad{box-shadow:inset 3px 0 0 var(--bad)}
+.se .nm{font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.se .nm small{font-weight:400;color:var(--muted);margin-left:4px}
+.se .ht{color:var(--accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.se .msg{color:var(--muted);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:pre-line}
+.se .msg.todo{color:var(--text)}
+.se .unpaid{align-self:flex-start;font-size:10px;padding:0 4px}
+.fsbtn{margin-left:6px}
 .board.dense .c-head{padding:6px 8px}
 .board.dense .c-pay{padding:6px;gap:4px}
 .board.dense .dday{font-size:18px}
@@ -271,7 +289,9 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
     <div class="seg" role="group" aria-label="보기 방식">
       <button class="a" data-view="page">페이지 보기</button>
       <button class="a" data-view="full">전체 보기</button>
+      <button class="a" data-view="monitor">전체화면 보기</button>
     </div>
+    <button class="btn fsbtn hidden" id="fsBtn" type="button" title="브라우저 전체화면 켜기/끄기">화면 꽉 채우기</button>
     <label id="autoWrap"><input type="checkbox" id="auto"> 자동 넘김 <select id="autoSec" aria-label="넘김 간격"><option value="10">10초</option><option value="20">20초</option><option value="30">30초</option><option value="60">60초</option></select></label>
   </div>
 </div>
@@ -327,6 +347,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
       <label>육성종류<input name="kind" placeholder="ats버땅"></label>
       <label>서버<input name="server" placeholder="오렌"></label>
     </div>
+    <label>사냥터<input name="hunt" placeholder="버땅 심연 / 그신 2층"></label>
     <label>육성기간<input name="period" placeholder="01시 ~ 09시 / 11월19일 ~ 12월18일"></label>
     <div class="row">
       <label>입금내역<input name="payNote" placeholder="입금완료 / 미입금"></label>
@@ -619,10 +640,41 @@ function render(){
   board.classList.toggle("dense", view.mode === "page" && rows >= 3);
   $("#perPage").value = view.per;
   document.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === view.mode));
-  $("#autoWrap").classList.toggle("hidden", view.mode === "full");
+  $("#autoWrap").classList.toggle("hidden", view.mode !== "page");
   $("#auto").checked = view.auto; $("#autoSec").value = view.sec;
+  $("#fsBtn").classList.toggle("hidden", view.mode !== "monitor");
+  $("#perPage").closest("label").classList.toggle("hidden", view.mode === "monitor");
+  board.classList.toggle("monitor", view.mode === "monitor");
+  if (view.mode === "monitor") { renderMonitor(board, list, s); return; }
   list.slice(page*PER_PAGE, (page+1)*PER_PAGE).forEach(c => board.append(card(c, s)));
   if (!list.length) board.append(el("div", { class:"sec-empty" }, secList.length ? (payFilter ? (payFilter === "over" ? "결제일 지난 고객이 없습니다." : "3일 안에 결제할 고객이 없습니다.") : "검색 결과가 없습니다.") : (section === "normal" ? "일반육성" : "ATS") + " 고객이 아직 없습니다. 위쪽 '일괄 입력'으로 목록을 붙여넣거나 '+ 고객 추가'를 누르세요."));
+}
+
+// 전체화면 보기: 1~56번 칸을 한 화면에. 번호가 56을 넘으면 줄이 늘어남
+function renderMonitor(board, list, s){
+  const byNo = new Map();
+  for (const c of list) { if (!byNo.has(c.no)) byNo.set(c.no, []); byNo.get(c.no).push(c); }
+  const maxNo = Math.max(56, ...list.map(c => c.no));
+  const slots = Math.ceil(maxNo / 8) * 8;
+  board.style.setProperty("--mrows", slots / 8);
+  for (let no = 1; no <= slots; no++) {
+    const cs = byNo.get(no) || [];
+    const slot = el("div", { class: "slot" + (cs.length ? "" : " empty") }, el("span", { class:"sn" }, no));
+    for (const c of cs) {
+      const d = daysUntil(c.payDate);
+      const state = d == null ? "" : d < 0 ? "bad" : d <= 3 ? "warn" : "";
+      const open = (c.reqs || []).filter(r => !isDone(r) && (s === "all" || r.shift === s || r.shift === "all"));
+      const memo1 = (c.memo || "").split("\n").map(x => x.trim()).filter(Boolean).slice(0, 2).join(" / ");
+      slot.append(el("div", { class: "se " + state, title: [c.name, c.server, c.hunt, c.memo].filter(Boolean).join("\n"), onclick: () => openEdit(c) },
+        el("div", { class:"nm" }, c.name || c.char || "이름 없음", c.server ? el("small", null, c.server) : null),
+        c.hunt ? el("div", { class:"ht" }, c.hunt) : null,
+        open.length ? el("div", { class:"msg todo" }, "▶ " + open.map(r => r.text).join(" · "))
+          : memo1 ? el("div", { class:"msg" }, memo1) : null,
+        /미입금|후불/.test(c.payNote || "") ? el("span", { class:"unpaid" }, (c.payNote || "").includes("후불") ? "후불" : "미입금") : null
+      ));
+    }
+    board.append(slot);
+  }
 }
 
 function card(c, s){
@@ -672,8 +724,9 @@ function card(c, s){
       el("span", { class:"c-char" }, [c.server, c.char].filter(Boolean).length ? "· " + [c.server, c.char].filter(Boolean).join(" · ") : ""),
       /미입금|후불/.test(c.payNote || "") ? el("span", { class:"unpaid" }, (c.payNote || "").includes("후불") ? "후불" : "미입금") : null
     ),
-    (c.kind || c.period) ? el("div", { class:"c-info" },
+    (c.kind || c.period || c.hunt) ? el("div", { class:"c-info" },
       c.kind ? el("span", { class:"kind" }, c.kind) : null,
+      c.hunt ? el("span", null, "사냥터 ", el("b", null, c.hunt)) : null,
       c.period ? el("span", null, c.period) : null) : null,
     (c.phone || c.account || c.pass || c.owner) ? el("div", { class:"c-info" },
       c.phone ? el("span", null, "휴대폰 ", el("b", null, c.phone)) : null,
@@ -738,8 +791,8 @@ $("#addCustomer").addEventListener("click", () => openEdit(null));
 $("#q").addEventListener("input", () => { page = 0; render(); });
 
 /* ---------- 일괄 입력 ---------- */
-const EXTRA = ["kind", "server", "period", "payNote", "phone", "account", "pass", "owner"];
-const FIELD = { "육성종류":"kind", "서버":"server", "아이디":"name", "육성기간":"period", "입금내역":"payNote", "계정":"account", "비번":"pass", "본주번호":"owner", "메모":"memo", "휴대폰":"phone", "휴대폰번호":"phone", "핸드폰":"phone", "전화번호":"phone", "연락처":"phone" };
+const EXTRA = ["kind", "server", "hunt", "period", "payNote", "phone", "account", "pass", "owner"];
+const FIELD = { "육성종류":"kind", "서버":"server", "아이디":"name", "육성기간":"period", "입금내역":"payNote", "계정":"account", "비번":"pass", "본주번호":"owner", "메모":"memo", "사냥터":"hunt", "휴대폰":"phone", "휴대폰번호":"phone", "핸드폰":"phone", "전화번호":"phone", "연락처":"phone" };
 
 function ymdFrom(m, d){
   const now = kstParts().date; let y = +now.slice(0,4); const cm = +now.slice(5,7);
@@ -767,7 +820,7 @@ function parseList(text){
     if (head) { cur = { no: +head[1], memo: "" }; out.push(cur); last = null; continue; }
     if (!cur) continue;
     if (/^\s*[-=]{5,}[-=\s]*$/.test(line)) { last = null; continue; }
-    const f = line.match(/^\s*\*\s*([^:：]+?)\s*[:：]\s?(.*)$/) || line.match(/^\s*\*\s*(육성종류|서버|아이디|육성기간|입금내역|계정|비번|본주번호|메모|휴대폰번호|휴대폰|핸드폰|전화번호|연락처)\s+(.*)$/);
+    const f = line.match(/^\s*\*\s*([^:：]+?)\s*[:：]\s?(.*)$/) || line.match(/^\s*\*\s*(육성종류|서버|아이디|사냥터|육성기간|입금내역|계정|비번|본주번호|메모|휴대폰번호|휴대폰|핸드폰|전화번호|연락처)\s+(.*)$/);
     if (f && FIELD[f[1].replace(/\s/g, "")]) {
       const k = FIELD[f[1].replace(/\s/g, "")], v = f[2].trim();
       if (k === "pass" && cur.pass && !v) { last = null; continue; }   // '*비번:' 이 두 번 있을 때 빈 줄 무시
@@ -848,6 +901,9 @@ $("#perPage").addEventListener("change", e => {
 document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click", () => {
   view.mode = b.dataset.view; saveView(); page = 0; render();
 }));
+$("#fsBtn").addEventListener("click", () => {
+  if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {});
+});
 let autoTimer = null;
 function setAuto(){
   clearInterval(autoTimer);
