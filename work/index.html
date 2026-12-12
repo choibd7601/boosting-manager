@@ -48,6 +48,21 @@ h2{font-size:15px;margin:0 0 10px;color:var(--muted);font-weight:500}
 .pad button{font-size:26px;padding:14px 0;border-radius:14px;border:1px solid var(--line);background:var(--panel2);font-family:var(--mono)}
 .who{text-align:center;font-size:28px;font-weight:700;margin:6px 0 4px}
 
+/* 언어 바꾸기 */
+.langbar{display:flex;justify-content:center;padding:6px 0 0}
+.langsw{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.langsw button{border:0;background:transparent;padding:4px 14px;font-weight:700;color:var(--muted);font-size:13px}
+.langsw button[aria-pressed="true"]{background:var(--accent);color:#04121f}
+/* 퇴근 완료 */
+.done{text-align:center}
+.done .big-t{font-size:26px;font-weight:700;margin:8px 0}
+.done .times{font-family:var(--mono);font-size:18px;margin:6px 0 14px}
+.done ul{list-style:none;padding:0;margin:0 0 16px;text-align:left}
+.done li{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:6px;background:var(--bg)}
+.done li b{font-family:var(--mono)}
+.outrow{border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--bg)}
+.outrow .nm2{font-weight:700;font-size:16px;margin-bottom:4px}
+.outrow .two{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 /* 근무 화면 상단 고정 */
 .head{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line);padding:10px 14px}
 .head .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -117,27 +132,28 @@ dialog::backdrop{background:#0008}
 </style>
 </head>
 <body>
+<div class="langbar"><span class="langsw"><button type="button" data-lang="vi">Tiếng Việt</button><button type="button" data-lang="ko">한국어</button></span></div>
 
 <!-- 1. 로그인 -->
 <section class="wrap hidden" id="sLogin">
   <div class="bar">
-    <div class="brand grow">고밥<span>육성관리</span> 출퇴근</div>
+    <div class="brand grow">고밥<span>육성관리</span> <span data-vi="Chấm công" style="color:inherit">출퇴근</span></div>
     <span class="clock" id="clock1"></span>
   </div>
   <form class="card" id="loginForm" autocomplete="off">
-    <h1>직원 로그인</h1>
-    <label class="muted">아이디</label>
+    <h1 data-vi="Đăng nhập nhân viên">직원 로그인</h1>
+    <label class="muted" data-vi="ID">아이디</label>
     <input class="t" name="loginId" autocomplete="username" autocapitalize="off" required style="font-size:20px;margin:4px 0 10px">
-    <label class="muted">비밀번호</label>
+    <label class="muted" data-vi="Mật khẩu">비밀번호</label>
     <input class="t" name="password" type="password" autocomplete="current-password" required style="font-size:20px;margin:4px 0 4px">
     <p class="err" id="loginErr"></p>
-    <button class="btn primary big" type="submit">로그인</button>
+    <button class="btn primary big" type="submit" data-vi="Đăng nhập">로그인</button>
   </form>
   <div class="card">
-    <h2>창 위치</h2>
+    <h2 data-vi="Vị trí cửa sổ">창 위치</h2>
     <div class="sidebtns">
-      <button class="btn sm" data-side="left">◀ 왼쪽 사이드바로 열기</button>
-      <button class="btn sm" data-side="right">오른쪽 사이드바로 열기 ▶</button>
+      <button class="btn sm" data-side="left" data-vi="◀ Mở thanh bên trái">◀ 왼쪽 사이드바로 열기</button>
+      <button class="btn sm" data-side="right" data-vi="Mở thanh bên phải ▶">오른쪽 사이드바로 열기 ▶</button>
     </div>
   </div>
 </section>
@@ -145,23 +161,23 @@ dialog::backdrop{background:#0008}
 <!-- 3. 일 시작: 컴퓨터 번호 → 캐릭터 → 첫 경험치 -->
 <section class="wrap hidden" id="sStart">
   <div class="bar">
-    <button class="btn sm ghost" id="back">로그아웃</button>
+    <button class="btn sm ghost" id="back" data-vi="Đăng xuất">로그아웃</button>
     <span class="grow"></span>
     <span class="clock" id="clock3"></span>
   </div>
   <div class="card">
     <div class="who" id="sName"></div>
     <p class="muted" style="text-align:center;margin:0 0 12px" id="sShift"></p>
-    <h2>ATS / 육성을 고르고 컴퓨터 번호를 넣은 뒤 엔터</h2>
+    <h2 data-vi="Chọn ATS / Nuôi, nhập số máy rồi nhấn Enter">ATS / 육성을 고르고 컴퓨터 번호를 넣은 뒤 엔터</h2>
     <form class="pcin" data-pc>
-      <span class="secsw"><button type="button" data-sec="ats">ATS</button><button type="button" data-sec="normal">육성</button></span>
-      <input class="t" inputmode="numeric" placeholder="번호" maxlength="4">
-      <button class="btn primary">추가</button>
+      <span class="secsw"><button type="button" data-sec="ats">ATS</button><button type="button" data-sec="normal" data-vi="Nuôi">육성</button></span>
+      <input class="t" inputmode="numeric" placeholder="번호" data-vi-ph="Số máy" maxlength="4">
+      <button class="btn primary" data-vi="Thêm">추가</button>
     </form>
     <div id="rowsStart"></div>
-    <button class="btn ghost sm" data-manual>+ 캐릭터 직접 추가</button>
+    <button class="btn ghost sm" data-manual data-vi="+ Tự thêm nhân vật">+ 캐릭터 직접 추가</button>
     <p class="err" id="startErr"></p>
-    <button class="btn go big" id="startBtn">경험치 입력하고 일 시작</button>
+    <button class="btn go big" id="startBtn" data-vi="Nhập EXP và bắt đầu làm">경험치 입력하고 일 시작</button>
   </div>
 </section>
 
@@ -175,49 +191,62 @@ dialog::backdrop{background:#0008}
       <span class="clock" id="clock2"></span>
     </div>
     <div class="row muted" style="font-size:13px;margin-top:2px">
-      <span>시작 <b class="mono" id="wIn"></b></span> ·
-      <span>근무 <b class="mono" id="wDur"></b></span> ·
-      <span>퇴근 예정 <b class="mono" id="wEnd"></b></span>
+      <span><span data-vi="Bắt đầu">시작</span> <b class="mono" id="wIn"></b></span> ·
+      <span><span data-vi="Đã làm">근무</span> <b class="mono" id="wDur"></b></span> ·
+      <span><span data-vi="Dự kiến tan ca">퇴근 예정</span> <b class="mono" id="wEnd"></b></span>
     </div>
     <div class="goals" id="goals"></div>
   </div>
   <div class="wrap">
     <div class="card" id="expCard">
-      <h2>경험치 입력 (1시간마다)</h2>
+      <h2 data-vi="Nhập EXP (mỗi 1 giờ)">경험치 입력 (1시간마다)</h2>
       <div id="rowsWork"></div>
       <form class="pcin" data-pc>
-        <span class="secsw"><button type="button" data-sec="ats">ATS</button><button type="button" data-sec="normal">육성</button></span>
-        <input class="t" inputmode="numeric" placeholder="자리 추가 (번호)" maxlength="4" style="font-size:16px">
-        <button class="btn sm">추가</button>
+        <span class="secsw"><button type="button" data-sec="ats">ATS</button><button type="button" data-sec="normal" data-vi="Nuôi">육성</button></span>
+        <input class="t" inputmode="numeric" placeholder="자리 추가 (번호)" data-vi-ph="Thêm máy (số)" maxlength="4" style="font-size:16px">
+        <button class="btn sm" data-vi="Thêm">추가</button>
       </form>
-      <button class="btn ghost sm" data-manual>+ 캐릭터 직접 추가</button>
+      <button class="btn ghost sm" data-manual data-vi="+ Tự thêm nhân vật">+ 캐릭터 직접 추가</button>
       <p class="next" id="next"></p>
       <p class="err" id="expErr"></p>
-      <button class="btn primary big" id="saveExp">경험치 저장</button>
+      <button class="btn primary big" id="saveExp" data-vi="Lưu EXP">경험치 저장</button>
     </div>
     <div class="card">
-      <h2>오늘 입력한 기록</h2>
+      <h2 data-vi="Lịch sử nhập hôm nay">오늘 입력한 기록</h2>
       <ul class="log" id="log"></ul>
     </div>
-    <button class="btn out big" id="outBtn">퇴근</button>
+    <button class="btn out big" id="outBtn" data-vi="Tan ca">퇴근</button>
     <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
-      <button class="btn ghost sm" id="leave">로그아웃 (퇴근 아님)</button>
+      <button class="btn ghost sm" id="leave" data-vi="Đăng xuất (không phải tan ca)">로그아웃 (퇴근 아님)</button>
       <span style="flex:1"></span>
-      <button class="btn sm" data-side="left">◀ 왼쪽</button>
-      <button class="btn sm" data-side="right">오른쪽 ▶</button>
+      <button class="btn sm" data-side="left" data-vi="◀ Trái">◀ 왼쪽</button>
+      <button class="btn sm" data-side="right" data-vi="Phải ▶">오른쪽 ▶</button>
     </div>
+  </div>
+</section>
+
+<!-- 5. 퇴근 완료 -->
+<section class="wrap hidden" id="sDone">
+  <div class="bar"><span class="grow"></span><span class="clock" id="clock4"></span></div>
+  <div class="card done">
+    <div style="font-size:44px">👋</div>
+    <div class="big-t" id="dTitle"></div>
+    <div class="times" id="dTimes"></div>
+    <ul id="dList"></ul>
+    <button class="btn primary big" id="dLogout" data-vi="Đăng xuất">로그아웃</button>
+    <p class="muted" id="dAuto" style="font-size:13px;margin-top:10px"></p>
   </div>
 </section>
 
 <dialog id="outDlg">
   <form method="dialog">
-    <h1>퇴근할까요?</h1>
+    <h1 data-vi="Tan ca?">퇴근할까요?</h1>
     <p class="muted" id="outMsg"></p>
     <div class="outad" id="outAdena"></div>
     <p class="err" id="outErr"></p>
     <div style="display:flex;gap:8px;justify-content:flex-end">
-      <button class="btn" value="no">취소</button>
-      <button class="btn out" value="yes">퇴근</button>
+      <button class="btn" value="no" data-vi="Hủy">취소</button>
+      <button class="btn out" value="yes" data-vi="Tan ca">퇴근</button>
     </div>
   </form>
 </dialog>
@@ -231,6 +260,25 @@ const ls = { get(k){ try{ return localStorage.getItem(k); }catch(e){ return null
 const LS_SEC = "gobap-work-sec2", LS_TOKEN = "gobap-work-token", LS_PC = "gobap-work-pc", LS_SIDE = "gobap-work-side";
 const qs = new URLSearchParams(location.search);
 if (qs.get("pc")) ls.set(LS_PC, qs.get("pc"));
+/* ---------- 언어 (기본: 베트남어) ---------- */
+const LS_LANG = "gobap-work-lang";
+let lang = ls.get(LS_LANG) === "ko" ? "ko" : "vi";
+const L = (ko, vi) => lang === "vi" ? vi : ko;
+// calc.js 문구(레벨·시간·분·시간당)를 베트남어로
+const tx = t => lang !== "vi" ? t : String(t).replace(/\(\+(\d+)레벨\)/g, "(+$1 cấp)").replace(/시간당/g, "mỗi giờ").replace(/(\d+)시간/g, "$1 giờ").replace(/(\d+)분/g, "$1 phút");
+const shiftName = s => s === "day" ? L("주간", "Ca ngày") : L("야간", "Ca đêm");
+function applyLang(){
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-vi]").forEach(e => { if (e.dataset.ko == null) e.dataset.ko = e.textContent; e.textContent = lang === "vi" ? e.dataset.vi : e.dataset.ko; });
+  document.querySelectorAll("[data-vi-ph]").forEach(e => { if (e.dataset.koPh == null) e.dataset.koPh = e.placeholder; e.placeholder = lang === "vi" ? e.dataset.viPh : e.dataset.koPh; });
+  document.querySelectorAll("[data-lang]").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === lang));
+}
+document.querySelectorAll("[data-lang]").forEach(b => b.onclick = () => {
+  lang = b.dataset.lang; ls.set(LS_LANG, lang); applyLang();
+  if (showing("sStart")) { startTexts(); renderRows(); }
+  else if (showing("sWork") && state && state.att) { $("#wShift").textContent = shiftName(state.att.shift); $("#wEnd").textContent = W.hm(W.schedule(state.att).end); renderRows(); renderLog(); tick(); }
+  else if (showing("sDone")) renderDone();
+});
 let skew = 0;
 const now = () => Date.now() + skew;
 let pcs = [];          // 현황판 고객: [{ no, section, char, server }]
@@ -246,24 +294,24 @@ function el(tag, attrs, ...kids){
   for (const c of kids.flat()) if (c != null && c !== false) n.append(c.nodeType ? c : String(c));
   return n;
 }
-const SCREENS = ["sLogin","sStart","sWork"];
-function show(id){ for (const s of SCREENS) $("#"+s).classList.toggle("hidden", s !== id); if (id !== "sWork") { document.body.classList.remove("over"); clearInterval(blinkT); document.title = "고밥 출퇴근"; } }
+const SCREENS = ["sLogin","sStart","sWork","sDone"];
+function show(id){ for (const s of SCREENS) $("#"+s).classList.toggle("hidden", s !== id); if (id !== "sWork") { document.body.classList.remove("over"); clearInterval(blinkT); document.title = L("고밥 출퇴근", "Chấm công"); } }
 const showing = id => !$("#"+id).classList.contains("hidden");
 
 async function api(op, body){
   const r = await fetch("/api/work?op=" + op, { method:"POST", headers:{ "Content-Type":"application/json", "x-work-token": ls.get(LS_TOKEN) || "" }, body: JSON.stringify(body || {}) });
   let j = {}; try { j = await r.json(); } catch(_) {}
-  if (r.status === 401 && op !== "signin") { ls.set(LS_TOKEN, null); me = null; state = null; show("sLogin"); $("#loginErr").textContent = "로그인이 끝났어요. 다시 로그인해 주세요."; }
+  if (r.status === 401 && op !== "signin") { ls.set(LS_TOKEN, null); me = null; state = null; show("sLogin"); $("#loginErr").textContent = L("로그인이 끝났어요. 다시 로그인해 주세요.", "Phiên đăng nhập đã hết. Vui lòng đăng nhập lại."); }
   if (!r.ok) throw Object.assign(new Error(j.error || ("http " + r.status)), { status: r.status, j });
   if (j.now) skew = j.now - Date.now();
   return j;
 }
 function failMsg(e){
-  if (e.status === 401) return "아이디 또는 비밀번호가 맞지 않아요.";
-  if (e.status === 429) return "비밀번호를 여러 번 틀렸어요. 10분 뒤에 다시 해 주세요.";
-  if (e.status === 404) return "등록되지 않은 직원이에요. 사장님께 말씀해 주세요.";
-  if (e.status === 501) return "서버 설정이 아직 안 됐어요 (" + ((e.j && e.j.missing) || []).join(", ") + ")";
-  return "저장하지 못했어요. 인터넷 연결을 확인해 주세요.";
+  if (e.status === 401) return L("아이디 또는 비밀번호가 맞지 않아요.", "ID hoặc mật khẩu không đúng.");
+  if (e.status === 429) return L("비밀번호를 여러 번 틀렸어요. 10분 뒤에 다시 해 주세요.", "Sai mật khẩu nhiều lần. Vui lòng thử lại sau 10 phút.");
+  if (e.status === 404) return L("등록되지 않은 직원이에요. 사장님께 말씀해 주세요.", "Nhân viên chưa được đăng ký. Hãy báo cho quản lý.");
+  if (e.status === 501) return L("서버 설정이 아직 안 됐어요 (", "Máy chủ chưa được cài đặt (") + ((e.j && e.j.missing) || []).join(", ") + ")";
+  return L("저장하지 못했어요. 인터넷 연결을 확인해 주세요.", "Không lưu được. Hãy kiểm tra kết nối mạng.");
 }
 
 /* ---------- 로그인 ---------- */
@@ -301,6 +349,7 @@ $("#leave").onclick = () => logout();
 const splitChars = s => String(s || "").split(/[,/·\n]+/).map(x => x.trim()).filter(Boolean);
 let sec = ls.get(LS_SEC) === "ats" ? "ats" : "normal";   // 기본: 육성
 const SEC_NAME = { ats: "ATS", normal: "육성" };
+const secName = s => s === "ats" ? "ATS" : L("육성", "Nuôi");
 const pcLabel = (s, no) => s === "normal" ? `PC ${no}` : `ATS ${no}`;
 // 예전 기록(일반 7번/육성 7번)도 PC 7로 보이게
 const pcShow = t => String(t || "").replace(/(?:일반|육성)\s*(\d+)번?/g, "PC $1").replace(/ATS\s*(\d+)번/g, "ATS $1");
@@ -311,7 +360,7 @@ function addPc(no, errBox){
   no = String(no).replace(/\D/g, "");
   if (!no) return;
   const hit = pcs.filter(c => String(c.no) === no && c.section === sec);
-  if (!hit.length) { errBox.textContent = `${SEC_NAME[sec]} ${no}번에 등록된 캐릭터가 없어요. 현황판 고객 정보에 캐릭터 이름을 넣거나 '직접 추가'를 눌러 주세요.`; return; }
+  if (!hit.length) { errBox.textContent = L(`${SEC_NAME[sec]} ${no}번에 등록된 캐릭터가 없어요. 현황판 고객 정보에 캐릭터 이름을 넣거나 '직접 추가'를 눌러 주세요.`, `${secName(sec)} số ${no} chưa có nhân vật nào. Hãy báo quản lý hoặc bấm '+ Tự thêm nhân vật'.`); return; }
   for (const c of hit) for (const ch of splitChars(c.char)) {
     if (rows.some(r => r.char === ch)) continue;
     rows.push({ char: ch, pc: pcLabel(sec, no) });
@@ -340,14 +389,14 @@ function renderRows(focusLast){
     return el("div", { class:"crow", "data-char": r.char },
       el("div", { class:"top" },
         r.pc ? el("span", { class:"pc" }, pcShow(r.pc)) : null,
-        r.manual ? el("input", { class:"t cname", placeholder:"캐릭터 이름", value: r.char, maxlength: 30 }) : el("span", { class:"cn" }, r.char),
-        el("button", { type:"button", class:"x", title:"빼기", onclick(){ syncManual(); rows.splice(i, 1); renderRows(); } }, "×")),
+        r.manual ? el("input", { class:"t cname", placeholder: L("캐릭터 이름", "Tên nhân vật"), value: r.char, maxlength: 30 }) : el("span", { class:"cn" }, r.char),
+        el("button", { type:"button", class:"x", title: L("빼기", "Bỏ"), onclick(){ syncManual(); rows.splice(i, 1); renderRows(); } }, "×")),
       el("div", { class:"ins" + (needAdena(r.char) ? " two" : "") },
-        el("label", {}, "경험치 %", el("input", { class:"t p mono", inputmode:"decimal", placeholder: last ? String(last.pct) : "예: 45.2318", value: keep[i] ? keep[i].p : "" })),
-        needAdena(r.char) ? el("label", {}, "시작 아데나", el("input", { class:"t ad mono", inputmode:"numeric", placeholder:"예: 1250000", value: keep[i] ? keep[i].a : "" })) : null),
-      last ? el("div", { class:"hint" }, `지난 입력 ${W.hm(last.at)} · ${W.fmtEntry(last)}`) : null);
+        el("label", {}, L("경험치 %", "EXP %"), el("input", { class:"t p mono", inputmode:"decimal", placeholder: last ? String(last.pct) : L("예: 45.2318", "VD: 45.2318"), value: keep[i] ? keep[i].p : "" })),
+        needAdena(r.char) ? el("label", {}, L("시작 아데나", "Adena đầu ca"), el("input", { class:"t ad mono", inputmode:"numeric", placeholder: L("예: 1250000", "VD: 1250000"), value: keep[i] ? keep[i].a : "" })) : null),
+      last ? el("div", { class:"hint" }, L("지난 입력 ", "Lần trước ") + `${W.hm(last.at)} · ${tx(W.fmtEntry(last))}`) : null);
   }));
-  if (!rows.length) box.append(el("p", { class:"muted" }, "컴퓨터 번호를 넣으면 현황판에 등록된 캐릭터가 나와요."));
+  if (!rows.length) box.append(el("p", { class:"muted" }, L("컴퓨터 번호를 넣으면 현황판에 등록된 캐릭터가 나와요.", "Nhập số máy để hiện nhân vật đã đăng ký.")));
   if (focusLast) { const ins = box.querySelectorAll(".crow"); const lastRow = ins[ins.length-1]; if (lastRow) (lastRow.querySelector("input.cname") || lastRow.querySelector(".p")).focus(); }
   else { const f = box.querySelector(".crow .p"); if (f && showing("sStart")) f.focus(); }
   tick();
@@ -373,11 +422,14 @@ function readRows(){
 }
 
 /* ---------- 일 시작 ---------- */
+function startTexts(){
+  $("#sName").textContent = me.name + L(" 님", "");
+  const h = new Date(now() + 9*3600e3).getUTCHours();
+  $("#sShift").textContent = (h >= 4 && h < 16) ? L("주간 근무 07:00 ~ 18:30", "Ca ngày 07:00 ~ 18:30") : L("야간 근무 19:00 ~ 다음날 06:30", "Ca đêm 19:00 ~ 06:30 hôm sau");
+}
 function startScreen(){
   show("sStart");
-  $("#sName").textContent = me.name + " 님";
-  const h = new Date(now() + 9*3600e3).getUTCHours();
-  $("#sShift").textContent = (h >= 4 && h < 16) ? "주간 근무 07:00 ~ 18:30" : "야간 근무 19:00 ~ 다음날 06:30";
+  startTexts();
   $("#startErr").textContent = "";
   rows = [];
   renderRows();
@@ -386,14 +438,14 @@ function startScreen(){
 }
 $("#startBtn").onclick = async () => {
   const { chars, entries, bad, pcOf, adena } = readRows();
-  if (!chars.length) return $("#startErr").textContent = "컴퓨터 번호를 넣고 엔터를 눌러 주세요.";
-  if (bad.length) return $("#startErr").textContent = bad.join(", ") + ": 경험치 %(0~100)를 확인해 주세요.";
+  if (!chars.length) return $("#startErr").textContent = L("컴퓨터 번호를 넣고 엔터를 눌러 주세요.", "Hãy nhập số máy rồi nhấn Enter.");
+  if (bad.length) return $("#startErr").textContent = bad.join(", ") + L(": 경험치 %(0~100)를 확인해 주세요.", ": kiểm tra lại EXP % (0~100).");
   const missing = chars.filter(c => !entries.some(e => e.char === c));
-  if (missing.length) return $("#startErr").textContent = missing.join(", ") + ": 경험치 %를 입력해 주세요.";
+  if (missing.length) return $("#startErr").textContent = missing.join(", ") + L(": 경험치 %를 입력해 주세요.", ": hãy nhập EXP %.");
   $("#startBtn").disabled = true;
   try {
     const noAd = chars.filter(c => !adena[c]);
-    if (noAd.length) { $("#startErr").textContent = noAd.join(", ") + ": 시작 아데나를 입력해 주세요."; return; }
+    if (noAd.length) { $("#startErr").textContent = noAd.join(", ") + L(": 시작 아데나를 입력해 주세요.", ": hãy nhập Adena đầu ca."); return; }
     state = await api("in", { pc: [...new Set(Object.values(pcOf))].join(", "), chars, entries, pcOf, adena });
     renderWork();
   } catch(e){ $("#startErr").textContent = failMsg(e); }
@@ -411,7 +463,7 @@ function renderWork(){
   if (!a) return startScreen();
   show("sWork");
   $("#wName").textContent = state.staff.name;
-  const t = $("#wShift"); t.textContent = W.SHIFTS[a.shift].name; t.className = "tag " + a.shift;
+  const t = $("#wShift"); t.textContent = shiftName(a.shift); t.className = "tag " + a.shift;
   $("#wIn").textContent = W.hm(a.in);
   $("#wEnd").textContent = W.hm(W.schedule(a).end);
   $("#expErr").textContent = "";
@@ -422,10 +474,10 @@ function renderWork(){
 $("#saveExp").onclick = async () => {
   const { chars, entries, bad, pcOf, adena } = readRows();
   $("#expErr").textContent = "";
-  if (bad.length) return $("#expErr").textContent = bad.join(", ") + ": 경험치 %(0~100)를 확인해 주세요.";
-  if (!entries.length) return $("#expErr").textContent = "경험치 %를 입력해 주세요.";
+  if (bad.length) return $("#expErr").textContent = bad.join(", ") + L(": 경험치 %(0~100)를 확인해 주세요.", ": kiểm tra lại EXP % (0~100).");
+  if (!entries.length) return $("#expErr").textContent = L("경험치 %를 입력해 주세요.", "Hãy nhập EXP %.");
   const lvUp = entries.filter(e => { const l = lastOf(e.char); return l && l.pct - e.pct > 50; });
-  if (lvUp.length && !confirm(lvUp.map(e => e.char).join(", ") + ": 경험치가 크게 줄어서 레벨업으로 계산해요. 맞나요?")) return;
+  if (lvUp.length && !confirm(lvUp.map(e => e.char).join(", ") + L(": 경험치가 크게 줄어서 레벨업으로 계산해요. 맞나요?", ": EXP giảm nhiều nên sẽ tính là lên cấp. Đúng không?"))) return;
   $("#saveExp").disabled = true;
   try {
     state = await api("exp", { chars, entries, pcOf, adena });
@@ -437,7 +489,7 @@ function renderLog(){
   const a = state.att, prev = {};
   const items = (a.exp || []).slice().sort((x,y) => x.at - y.at).map(e => {
     const d = prev[e.char] != null ? (W.val(e) - prev[e.char]) * 100 : null; prev[e.char] = W.val(e);
-    return el("li", {}, el("span", { class:"t" }, W.hm(e.at)), el("span", {}, e.char), el("span", { class:"mono" }, W.fmtEntry(e)),
+    return el("li", {}, el("span", { class:"t" }, W.hm(e.at)), el("span", {}, e.char), el("span", { class:"mono" }, tx(W.fmtEntry(e))),
       el("span", { class:"d" }, d != null ? (d >= 0 ? "+" : "") + d.toFixed(2) + "%" : ""));
   }).reverse();
   $("#log").replaceChildren(...items);
@@ -450,19 +502,19 @@ function renderGoals(lateSet){
     const hit = tv != null && pg != null ? pg >= tv : null;
     return el("div", { class:"goal" + (lateSet.has(c) ? " over" : "") },
       el("span", { class:"c" }, ((a.pcOf || {})[c] ? pcShow(a.pcOf[c]) + " · " : "") + c),
-      el("span", { class:"rate" }, p.rate != null ? W.rateTxt(p.rate) : "1시간 뒤 계산"),
+      el("span", { class:"rate" }, p.rate != null ? tx(W.rateTxt(p.rate)) : L("1시간 뒤 계산", "Tính sau 1 giờ")),
       el("div", { class:"nums" },
-        el("span", { class:"pill" }, "현재 ", el("b", {}, W.fmtExp(p.cur, p.rel)), " ", el("b", {}, W.pctTxt(W.gainOf(p, "cur")))),
-        tg ? el("span", { class:"pill red" }, "목표 ", el("b", {}, tv + "%")) : null,
-        el("span", { class:"pill " + (hit == null ? "pr" : hit ? "hit" : "miss") }, "예상 ", el("b", {}, W.pctTxt(pg)))));
+        el("span", { class:"pill" }, L("현재 ", "Hiện tại "), el("b", {}, tx(W.fmtExp(p.cur, p.rel))), " ", el("b", {}, W.pctTxt(W.gainOf(p, "cur")))),
+        tg ? el("span", { class:"pill red" }, L("목표 ", "Mục tiêu "), el("b", {}, tv + "%")) : null,
+        el("span", { class:"pill " + (hit == null ? "pr" : hit ? "hit" : "miss") }, L("예상 ", "Dự kiến "), el("b", {}, W.pctTxt(pg)))));
   }));
 }
 let blinkT = 0;
 function tick(){
-  const t = W.hm(now()); for (const id of ["#clock1","#clock2","#clock3"]) $(id).textContent = t;
+  const t = W.hm(now()); for (const id of ["#clock1","#clock2","#clock3","#clock4"]) $(id).textContent = t;
   if (!state || !state.att || !showing("sWork")) return;
   const a = state.att;
-  $("#wDur").textContent = W.dur(Math.max(0, Math.floor((now() - a.in) / 60000)));
+  $("#wDur").textContent = tx(W.dur(Math.max(0, Math.floor((now() - a.in) / 60000))));
   // 캐릭터마다 마지막 입력 후 60분이 지나면 빨간색
   const lateSet = new Set(), chars = [...new Set([...(a.chars || []), ...(a.exp || []).map(e => e.char)])];
   let maxLate = 0;
@@ -472,37 +524,76 @@ function tick(){
   const over = lateSet.size > 0;
   document.body.classList.toggle("over", over);
   $("#next").replaceChildren(over
-    ? el("span", { class:"warnline" }, `${[...lateSet].join(", ")}: 경험치 입력 시간이 ${maxLate - W.EXP_EVERY}분 지났어요! 지금 입력해 주세요.`)
-    : el("span", {}, "다음 입력까지 ", el("b", {}, Math.max(0, W.EXP_EVERY - maxLate) + "분")));
+    ? el("span", { class:"warnline" }, [...lateSet].join(", ") + L(`: 경험치 입력 시간이 ${maxLate - W.EXP_EVERY}분 지났어요! 지금 입력해 주세요.`, `: đã quá giờ nhập EXP ${maxLate - W.EXP_EVERY} phút! Hãy nhập ngay.`))
+    : el("span", {}, L("다음 입력까지 ", "Lần nhập tiếp theo sau "), el("b", {}, Math.max(0, W.EXP_EVERY - maxLate) + L("분", " phút"))));
   clearInterval(blinkT);
-  if (over) { let on = false; blinkT = setInterval(() => { on = !on; document.title = on ? "⚠ 경험치 입력!" : "고밥 출퇴근"; }, 800); }
-  else document.title = state.staff.name + " · 근무 중";
+  if (over) { let on = false; blinkT = setInterval(() => { on = !on; document.title = on ? L("⚠ 경험치 입력!", "⚠ Nhập EXP!") : L("고밥 출퇴근", "Chấm công"); }, 800); }
+  else document.title = state.staff.name + L(" · 근무 중", " · Đang làm");
 }
 setInterval(tick, 15000);
 
-/* ---------- 퇴근 ---------- */
+/* ---------- 퇴근: 캐릭터마다 마지막 경험치 % + 종료 아데나 ---------- */
 $("#outBtn").onclick = () => {
-  const { entries } = readRows();
-  $("#outMsg").textContent = entries.length
-    ? "지금 입력한 경험치도 같이 저장하고 퇴근을 찍어요."
-    : "퇴근 전에 마지막 경험치를 입력하면 결과가 정확해져요. 입력 없이 퇴근할까요?";
+  syncManual();
+  const typed = {};
+  rowBox().querySelectorAll(".crow").forEach((r, i) => { const c = rows[i] && rows[i].char; if (c) typed[c] = r.querySelector(".p").value.trim(); });
   const chars = [...new Set([...(state.att.chars || []), ...rows.map(r => r.char).filter(Boolean)])];
-  $("#outAdena").replaceChildren(...chars.map(c => el("label", {}, c + " 종료 아데나", el("input", { class:"t mono", inputmode:"numeric", "data-ad": c, placeholder:"예: 1480000" }))));
+  $("#outMsg").textContent = L("캐릭터마다 마지막 경험치 %와 종료 아데나를 입력해 주세요.", "Nhập EXP % cuối cùng và Adena cuối ca cho từng nhân vật.");
+  $("#outAdena").replaceChildren(...chars.map(c => { const last = lastOf(c);
+    return el("div", { class:"outrow" },
+      el("div", { class:"nm2" }, ((state.att.pcOf || {})[c] ? pcShow(state.att.pcOf[c]) + " · " : "") + c),
+      el("div", { class:"two" },
+        el("label", {}, L("경험치 %", "EXP %"), el("input", { class:"t mono", inputmode:"decimal", "data-ex": c, value: typed[c] || "", placeholder: last ? String(last.pct) : L("예: 45.2318", "VD: 45.2318") })),
+        el("label", {}, L("종료 아데나", "Adena cuối ca"), el("input", { class:"t mono", inputmode:"numeric", "data-ad": c, placeholder: L("예: 1480000", "VD: 1480000") })))); }));
   $("#outErr").textContent = "";
   $("#outDlg").showModal();
+  const f = $("#outAdena").querySelector("input"); if (f) f.focus();
 };
 $("#outDlg").addEventListener("close", async () => {
   if ($("#outDlg").returnValue !== "yes") return;
-  const { chars, entries, bad, pcOf } = readRows();
-  const adenaEnd = {};
-  $("#outAdena").querySelectorAll("[data-ad]").forEach(i => { const v = i.value.replace(/[^\d]/g, ""); if (v) adenaEnd[i.dataset.ad] = v; });
-  const miss = [...$("#outAdena").querySelectorAll("[data-ad]")].filter(i => !adenaEnd[i.dataset.ad]).map(i => i.dataset.ad);
-  if (miss.length) { $("#outErr").textContent = miss.join(", ") + ": 종료 아데나를 입력해 주세요."; $("#outDlg").showModal(); return; }
+  const again = msg => { $("#outErr").textContent = msg; $("#outDlg").showModal(); };
+  const adenaEnd = {}, entries = [], missEx = [], badEx = [], missAd = [];
+  $("#outAdena").querySelectorAll("[data-ex]").forEach(i => {
+    const v = i.value.trim().replace("%", "").replace(",", "."), c = i.dataset.ex;
+    if (v === "") return missEx.push(c);
+    const n = Number(v); if (!isFinite(n) || n < 0 || n > 100) return badEx.push(c);
+    entries.push({ char: c, pct: n });
+  });
+  $("#outAdena").querySelectorAll("[data-ad]").forEach(i => { const v = i.value.replace(/[^\d]/g, ""); if (v) adenaEnd[i.dataset.ad] = v; else missAd.push(i.dataset.ad); });
+  if (missEx.length) return again(missEx.join(", ") + L(": 마지막 경험치 %를 입력해 주세요.", ": hãy nhập EXP % cuối cùng."));
+  if (badEx.length) return again(badEx.join(", ") + L(": 경험치 %(0~100)를 확인해 주세요.", ": kiểm tra lại EXP % (0~100)."));
+  if (missAd.length) return again(missAd.join(", ") + L(": 종료 아데나를 입력해 주세요.", ": hãy nhập Adena cuối ca."));
+  const lvUp = entries.filter(e => { const l = lastOf(e.char); return l && l.pct - e.pct > 50; });
+  if (lvUp.length && !confirm(lvUp.map(e => e.char).join(", ") + L(": 경험치가 크게 줄어서 레벨업으로 계산해요. 맞나요?", ": EXP giảm nhiều nên sẽ tính là lên cấp. Đúng không?"))) return $("#outDlg").showModal();
+  const { chars, pcOf } = readRows();
   try {
-    await api("out", { chars, entries: bad.length ? [] : entries, pcOf, adenaEnd });
-    logout(`${me.name} 님 퇴근 ${W.hm(now())} 기록했어요. 수고하셨습니다!`);
-  } catch(e){ $("#expErr").textContent = failMsg(e); }
+    const j = await api("out", { chars, entries, pcOf, adenaEnd });
+    doneInfo = { name: me.name, att: j.closed || Object.assign({}, state.att, { out: now() }) };
+    state = j;
+    renderDone(); show("sDone");
+    clearInterval(doneT); let left = 120;
+    doneT = setInterval(() => { left--; $("#dAuto").textContent = L(`${left}초 뒤 자동으로 로그아웃돼요.`, `Tự động đăng xuất sau ${left} giây.`); if (left <= 0) { clearInterval(doneT); logout(); } }, 1000);
+  } catch(e){ again(failMsg(e)); }
 });
+
+/* ---------- 퇴근 완료 화면 ---------- */
+let doneInfo = null, doneT = 0;
+function renderDone(){
+  if (!doneInfo) return;
+  const a = doneInfo.att, mins = Math.max(0, Math.floor(((a.out || now()) - a.in) / 60000));
+  $("#dTitle").textContent = L(`${doneInfo.name} 님, 수고하셨습니다!`, `${doneInfo.name}, cảm ơn bạn đã làm việc!`);
+  $("#dTimes").textContent = `${shiftName(a.shift)} · ${W.hm(a.in)} → ${W.hm(a.out)} (${tx(W.dur(mins))})`;
+  const chars = [...new Set([...(a.chars || []), ...(a.exp || []).map(e => e.char)])];
+  $("#dList").replaceChildren(...chars.map(c => {
+    const l = (a.exp || []).filter(e => e.char === c), f = l[0], z = l[l.length - 1], ad = (a.adena || {})[c] || {};
+    const g = f && z ? (W.val(z) - W.val(f)) * 100 : null;
+    const dA = ad.start != null && ad.end != null ? Number(ad.end) - Number(ad.start) : null;
+    return el("li", {}, el("div", { style:"font-weight:700" }, ((a.pcOf || {})[c] ? pcShow(a.pcOf[c]) + " · " : "") + c),
+      el("div", { style:"font-size:13px" }, "EXP ", el("b", {}, W.pctTxt(g)), z ? ` (${tx(W.fmtEntry(z))})` : "",
+        dA != null ? el("span", {}, " · Adena ", el("b", {}, (dA >= 0 ? "+" : "") + dA.toLocaleString("ko-KR"))) : null));
+  }));
+}
+$("#dLogout").onclick = () => { clearInterval(doneT); logout(); };
 
 /* ---------- 사이드바 창 ---------- */
 const SIDE_W = 420;
@@ -534,7 +625,7 @@ async function start(){
   try { await enter(); } catch(e){ show("sLogin"); }
 }
 setInterval(() => { if (showing("sWork")) refresh(); }, 60000);
-start(); tick();
+applyLang(); start(); tick();
 </script>
 </body>
 </html>

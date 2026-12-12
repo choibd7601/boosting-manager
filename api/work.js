@@ -263,7 +263,7 @@ module.exports = async (req, res) => {
       } else {
         await put(K.att(month), att.id, att);
       }
-      return res.status(200).json(await staffState(who));
+      return res.status(200).json(op === "out" ? { ...(await staffState(who)), closed: att } : await staffState(who));
     }
 
     if (role !== "admin") return res.status(403).json({ error: "forbidden" });
