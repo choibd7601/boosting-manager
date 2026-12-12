@@ -61,7 +61,7 @@ h2{font-size:15px;margin:0 0 10px;color:var(--muted);font-weight:500}
 .goal .nums{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;font-size:13px}
 .goal .nums b{font-family:var(--mono);font-weight:600}
 .pill{border-radius:8px;padding:2px 7px;background:var(--panel2)}
-.pill.tg{color:var(--day)} .pill.pr{color:var(--accent)} .pill.hit{color:var(--ok)} .pill.miss{color:var(--bad)}
+.pill.tg{color:var(--day)} .pill.red{color:#fff;background:var(--bad)} .pill.pr{color:var(--accent)} .pill.hit{color:var(--ok)} .pill.miss{color:var(--bad)}
 
 /* 경험치 입력 */
 .exprow{display:grid;grid-template-columns:minmax(0,1fr) 62px 92px 30px;gap:6px;margin-bottom:6px;align-items:center}
@@ -443,15 +443,15 @@ function renderGoals(lateSet){
   const a = state.att, t = Object.fromEntries((state.targets || []).map(x => [x.char, x]));
   const chars = [...new Set([...(a.chars || []), ...(a.exp || []).map(e => e.char)])];
   $("#goals").replaceChildren(...chars.map(c => {
-    const p = W.predict(a, c, now()), tg = t[c], tv = tg ? W.val(tg) : null;
-    const hit = tv != null && p.pred != null && !p.rel ? p.pred >= tv : null;
+    const p = W.predict(a, c, now()), tg = t[c], tv = tg ? tg.gain : null, pg = W.gainOf(p);
+    const hit = tv != null && pg != null ? pg >= tv : null;
     return el("div", { class:"goal" + (lateSet.has(c) ? " over" : "") },
       el("span", { class:"c" }, c + ((a.pcOf || {})[c] ? " · " + a.pcOf[c] : "")),
       el("span", { class:"rate" }, p.rate != null ? W.rateTxt(p.rate) : "1시간 뒤 계산"),
       el("div", { class:"nums" },
-        el("span", { class:"pill" }, "현재 ", el("b", {}, W.fmtExp(p.cur, p.rel))),
-        tg ? el("span", { class:"pill tg" }, "목표 ", el("b", {}, W.fmtExp(tv))) : null,
-        el("span", { class:"pill " + (hit == null ? "pr" : hit ? "hit" : "miss") }, "예상 ", el("b", {}, W.fmtExp(p.pred, p.rel)))));
+        el("span", { class:"pill" }, "현재 ", el("b", {}, W.fmtExp(p.cur, p.rel)), " ", el("b", {}, W.pctTxt(W.gainOf(p, "cur")))),
+        tg ? el("span", { class:"pill red" }, "목표 ", el("b", {}, tv + "%")) : null,
+        el("span", { class:"pill " + (hit == null ? "pr" : hit ? "hit" : "miss") }, "예상 ", el("b", {}, W.pctTxt(pg)))));
   }));
 }
 let blinkT = 0;

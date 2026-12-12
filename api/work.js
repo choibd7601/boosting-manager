@@ -26,11 +26,11 @@ const K = {
 async function allTargets() {
   const [cust, old] = await Promise.all([all("gobap:board"), all(K.targets)]);
   const map = {};
-  for (const t of old) map[t.char] = t;
+  // 목표 = 한 근무 동안 올릴 경험치 % (gain)
   for (const c of cust) {
-    if (!c || !c.char || !Number(c.targetLv)) continue;
-    for (const ch of String(c.char).split(/[,/·\n]+/).map(x => x.trim()).filter(Boolean))
-      map[ch] = { char: ch, level: Math.round(Number(c.targetLv)), pct: Math.min(100, Math.max(0, Number(c.targetPct) || 0)) };
+    const gain = Number(c && c.targetGain);
+    if (!c || !c.char || !(gain > 0)) continue;
+    for (const ch of String(c.char).split(/[,/·\n]+/).map(x => x.trim()).filter(Boolean)) map[ch] = { char: ch, gain };
   }
   return Object.values(map);
 }

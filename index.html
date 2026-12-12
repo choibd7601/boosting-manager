@@ -136,6 +136,8 @@ button{cursor:pointer}
 .c-none{color:var(--muted);font-size:12px;padding:6px}
 .c-goal{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:4px 10px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line)}
 .c-goal .gc{color:var(--text);font-weight:700}
+.c-goal .red,.wk .tgr,.slot .tgr{color:var(--bad);font-weight:700}
+.c-goal input.red{color:var(--bad);font-weight:700;border-color:var(--bad)}
 .c-goal input{width:48px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:1px 4px;font-family:var(--mono);font-size:12px;text-align:right}
 .c-goal input.pct{width:62px}
 .c-goal .gp{font-family:var(--mono)} .c-goal .gp.hit{color:var(--ok)} .c-goal .gp.miss{color:var(--bad)} .c-goal .gp.pr{color:var(--accent)}
@@ -714,7 +716,8 @@ function renderMonitor(board, list, s){
       const state = d == null ? "" : d < 0 ? "bad" : d <= 3 ? "warn" : "";
       const open = (c.reqs || []).filter(r => !isDone(r) && (s === "all" || r.shift === s || r.shift === "all"));
       slot.append(el("div", { class: "se " + state, title: [c.name, c.server, c.hunt, c.memo].filter(Boolean).join("\n"), onclick: () => openEdit(c) },
-        el("div", { class:"nm" }, c.name || c.char || "이름 없음", c.server ? el("small", null, c.server) : null),
+        el("div", { class:"nm" }, c.name || c.char || "이름 없음", c.server ? el("small", null, c.server) : null,
+          Number(c.targetGain) > 0 ? el("span", { class:"tgr" }, " 목표 " + c.targetGain + "%") : null),
         (c.hunt || c.normalIp) ? el("div", { class:"ht" }, el("span", { class:"htx" }, c.hunt || ""), c.normalIp ? el("span", { class:"nip" }, "일반IP") : null) : null,
         open.length ? el("div", { class:"msg todo" }, "▶ " + open.map(r => r.text).join(" · ")) : null,
         c.memo ? el("div", { class:"msg" }, hl(c.memo)) : null,
@@ -1228,41 +1231,26 @@ function goToCustomer(c){
 
 
 /* ---------- 목표 경험치 (캐릭터 이름 옆) ---------- */
-let livePred = {};   // 캐릭터 이름 → { pred, rel } 퇴근 시 예상
-let liveLv = {};     // 캐릭터 이름 → { level, pct, at } 직원 입력으로 알게 된 현재 레벨
+let livePred = {};   // 캐릭터 이름 → 퇴근 시 예상 상승 %
 const splitChars = s => String(s || "").split(/[,/·\n]+/).map(x => x.trim()).filter(Boolean);
 function goalRow(c){
   if (!c.char) return null;
-  const save = () => {
-    const lv = lvIn.value.replace(/[^\d]/g, ""), pc = pcIn.value.replace(/[^\d.]/g, "");
-    c.targetLv = lv ? Number(lv) : ""; c.targetPct = lv ? (Number(pc) || 0) : "";
-    touch(c); paintPred();
-  };
-  const lvIn = el("input", { inputmode:"numeric", placeholder:"Lv", value: c.targetLv || "", "aria-label":"목표 레벨", onchange: save });
-  const pcIn = el("input", { class:"pct", inputmode:"decimal", placeholder:"%", value: c.targetLv ? (c.targetPct ?? 0) : "", "aria-label":"목표 경험치 %", onchange: save });
-  const names = splitChars(c.char);
-  // 현재 레벨: 직원이 경험치만 넣으므로 처음 한 번 알려 주면 이후 레벨업은 자동 계산
-  const curIn = el("input", { inputmode:"numeric", placeholder:"Lv", value: curLvOf(c) || "", "aria-label":"현재 레벨", "data-curlv": c.id,
-    onchange: () => { const v = curIn.value.replace(/[^\d]/g, ""); c.curLv = v ? Number(v) : ""; c.curLvAt = Date.now(); touch(c); } });
-  return el("div", { class:"c-goal" }, el("span", { class:"gc" }, names.join(", ")), "현재", curIn, "Lv · 목표", lvIn, "Lv", pcIn, "%",
+  // 목표 경험치 = 한 근무 동안 올릴 % (빨간색)
+  const gIn = el("input", { class:"pct red", inputmode:"decimal", placeholder:"목표", value: Number(c.targetGain) > 0 ? c.targetGain : "", "aria-label":"목표 경험치 %",
+    onchange: () => { const v = gIn.value.replace(/[^\d.]/g, ""); c.targetGain = Number(v) > 0 ? Number(v) : ""; touch(c); paintPred(); } });
+  return el("div", { class:"c-goal" }, el("span", { class:"gc" }, splitChars(c.char).join(", ")), el("span", { class:"red" }, "목표"), gIn, el("span", { class:"red" }, "%"),
     el("span", { class:"gp", "data-goal": c.id }));
 }
 { const __render = render; render = function(){ __render.apply(this, arguments); paintPred(); }; }
-function curLvOf(c){
-  let best = Number(c.curLv) ? { level: Number(c.curLv), at: Number(c.curLvAt) || 0 } : null;
-  for (const n of splitChars(c.char)) { const l = liveLv[n]; if (l && l.level && (!best || l.at > best.at)) best = l; }
-  return best ? best.level : "";
-}
 function paintPred(){
   const W = window.Work; if (!W) return;
   document.querySelectorAll("[data-goal]").forEach(sp => {
     const c = customers.find(x => x.id === sp.dataset.goal); if (!c) return;
-    const lp = splitChars(c.char).map(n => livePred[n]).find(v => v != null);
-    const ci = document.querySelector(`[data-curlv="${c.id}"]`); if (ci && document.activeElement !== ci) ci.value = curLvOf(c) || "";
-    if (!lp) { sp.textContent = ""; return; }
-    const tv = c.targetLv ? Number(c.targetLv) + (Number(c.targetPct) || 0) / 100 : null;
-    sp.className = "gp " + (tv == null || lp.rel ? "pr" : lp.pred >= tv ? "hit" : "miss");
-    sp.textContent = "예상 " + W.fmtExp(lp.pred, lp.rel);
+    const g = splitChars(c.char).map(n => livePred[n]).find(v => v != null);
+    if (g == null) { sp.textContent = ""; return; }
+    const tv = Number(c.targetGain) > 0 ? Number(c.targetGain) : null;
+    sp.className = "gp " + (tv == null ? "pr" : g >= tv ? "hit" : "miss");
+    sp.textContent = "예상 " + W.pctTxt(g);
   });
 }
 
@@ -1283,15 +1271,14 @@ async function loadWork(){
     return el("div", { class: "wk" + (over ? " over" : ""), title: over ? "경험치 입력이 1시간 넘게 없어요" : "" },
       el("span", { class:"n" }, a.name), el("span", { class:"s " + a.shift }, W.SHIFTS[a.shift].name + " " + W.hm(a.in)),
       chars.length ? chars.map(c => {
-        const p = W.predict(a, c, now), t = tg[c], tv = t ? W.val(t) : null;
-        const cls = tv != null && p.pred != null && !p.rel ? (p.pred >= tv ? "hit" : "miss") : "p";
-        return el("span", { class:"c" }, c + " ", el("b", {}, W.fmtExp(p.cur, p.rel)), " → ", el("b", { class: cls }, "예상 " + W.fmtExp(p.pred, p.rel)),
-          t ? el("span", { class:"tg" }, " / 목표 " + W.fmtExp(tv)) : null);
+        const p = W.predict(a, c, now), t = tg[c], tv = t ? t.gain : null, pg = W.gainOf(p);
+        const cls = tv != null && pg != null ? (pg >= tv ? "hit" : "miss") : "p";
+        return el("span", { class:"c" }, c + " ", el("b", {}, W.fmtExp(p.cur, p.rel)), " → ", el("b", { class: cls }, "예상 " + W.pctTxt(pg)),
+          t ? el("span", { class:"tgr" }, " 목표 " + tv + "%") : null);
       }) : el("span", { class:"c", style:"color:var(--muted)" }, "캐릭터 입력 전"));
   });
   livePred = {};
-  for (const a of (j.live || [])) for (const c of [...new Set([...(a.chars || []), ...(a.exp || []).map(e => e.char)])]) { const p = W.predict(a, c, now); if (p.pred != null) livePred[c] = { pred: p.pred, rel: p.rel }; }
-  liveLv = j.levels || {};
+  for (const a of (j.live || [])) for (const c of [...new Set([...(a.chars || []), ...(a.exp || []).map(e => e.char)])]) { const p = W.predict(a, c, now), g = W.gainOf(p); if (g != null) livePred[c] = g; }
   paintPred();
   box.replaceChildren(el("span", { class:"ttl" }, "근무 중"), ...(cards.length ? cards : [el("span", { class:"c", style:"color:var(--muted);font-size:12px;align-self:center" }, "지금 출근한 직원이 없어요")]));
   box.classList.remove("hidden");

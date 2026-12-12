@@ -52,6 +52,9 @@
     const lv = Math.floor(v + 1e-9), pc = ((v - lv) * 100).toFixed(2) + "%";
     return rel ? pc + (lv > 0 ? ` (+${lv}레벨)` : "") : `${lv}Lv ${pc}`;
   };
+  // 목표 경험치 = 한 근무 동안 올릴 % (예: 30 → 30%)
+  const gainOf = (p, key = "pred") => p && p[key] != null && p.start != null ? (p[key] - p.start) * 100 : null;
+  const pctTxt = n => n == null || !isFinite(n) ? "-" : (n >= 0 ? "+" : "") + n.toFixed(2) + "%";
   const fmtEntry = e => e.rel ? `${e.pct}%${e.level ? ` (+${e.level}레벨)` : ""}` : `${e.level}Lv ${e.pct}%`;
   // 한 캐릭터의 진행: 현재값, 시간당 증가, 퇴근 시 예상
   function predict(a, char, now) {
@@ -90,5 +93,5 @@
   const rateTxt = r => r == null ? "" : "시간당 " + (r >= 0 ? "+" : "") + (r * 100).toFixed(2) + "%";
   const won = n => (Number(n) || 0).toLocaleString("ko-KR") + "원";
 
-  g.Work = { SHIFTS, LUNCH, EXP_EVERY, schedule, minutes, late, early, daily, period, val, fmtExp, fmtEntry, predict, overdue, lateOf, hm, mdhm, dur, won, rateTxt };
+  g.Work = { SHIFTS, LUNCH, EXP_EVERY, schedule, minutes, late, early, daily, period, val, fmtExp, fmtEntry, gainOf, pctTxt, predict, overdue, lateOf, hm, mdhm, dur, won, rateTxt };
 })(window);
