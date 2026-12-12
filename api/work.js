@@ -64,8 +64,8 @@ async function readBody(req) {
 }
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
-/* ---------- 한국 시간 ---------- */
-const KST = 9 * 3600e3;
+/* ---------- 베트남 시간 (근무시간 기준, UTC+7) ---------- */
+const KST = 7 * 3600e3;
 const ymd = t => new Date(t + KST).toISOString().slice(0, 10);
 const kstHour = t => new Date(t + KST).getUTCHours();
 // 출근 시각 → 주간/야간, 근무일. 04~15시 출근 = 주간, 그 외 = 야간(00~03시 출근은 전날 야간)
