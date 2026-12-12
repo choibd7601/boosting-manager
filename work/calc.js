@@ -46,11 +46,17 @@
 
   /* ---------- 경험치 ---------- */
   const val = e => e.level + e.pct / 100;                  // 51레벨 62.5% → 51.625
-  const fmtExp = v => { if (v == null || !isFinite(v)) return "-"; const lv = Math.floor(v + 1e-9); return `${lv}Lv ${((v - lv) * 100).toFixed(2)}%`; };
+  // rel = 레벨을 모를 때 (레벨 자리는 레벨업 횟수)
+  const fmtExp = (v, rel) => {
+    if (v == null || !isFinite(v)) return "-";
+    const lv = Math.floor(v + 1e-9), pc = ((v - lv) * 100).toFixed(2) + "%";
+    return rel ? pc + (lv > 0 ? ` (+${lv}레벨)` : "") : `${lv}Lv ${pc}`;
+  };
+  const fmtEntry = e => e.rel ? `${e.pct}%${e.level ? ` (+${e.level}레벨)` : ""}` : `${e.level}Lv ${e.pct}%`;
   // 한 캐릭터의 진행: 현재값, 시간당 증가, 퇴근 시 예상
   function predict(a, char, now) {
     const list = (a.exp || []).filter(e => e.char === char).sort((x, y) => x.at - y.at);
-    if (!list.length) return { char, cur: null, rate: null, pred: null, last: null, first: null };
+    if (!list.length) return { char, cur: null, rate: null, pred: null, last: null, first: null, rel: false };
     const last = list[list.length - 1], first = list[0];
     // 최근 3시간 평균 (기록이 부족하면 처음부터)
     const ref = list.filter(e => last.at - e.at >= 3 * H).pop() || first;
@@ -58,7 +64,7 @@
     const rate = hrs >= 0.25 ? (val(last) - val(ref)) / hrs : null;
     const end = a.out || schedule(a).end;
     const pred = rate != null ? val(last) + rate * Math.max(0, (end - last.at) / H) : null;
-    return { char, cur: val(last), start: val(first), rate, pred, last: last.at, first: first.at };
+    return { char, cur: val(last), start: val(first), rate, pred, last: last.at, first: first.at, rel: !!last.rel };
   }
   // 마지막 입력 후 지난 분 (캐릭터 중 가장 오래된 것 기준). 입력이 없으면 출근부터
   function overdue(a, now) {
@@ -84,5 +90,5 @@
   const rateTxt = r => r == null ? "" : "시간당 " + (r >= 0 ? "+" : "") + (r * 100).toFixed(2) + "%";
   const won = n => (Number(n) || 0).toLocaleString("ko-KR") + "원";
 
-  g.Work = { SHIFTS, LUNCH, EXP_EVERY, schedule, minutes, late, early, daily, period, val, fmtExp, predict, overdue, lateOf, hm, mdhm, dur, won, rateTxt };
+  g.Work = { SHIFTS, LUNCH, EXP_EVERY, schedule, minutes, late, early, daily, period, val, fmtExp, fmtEntry, predict, overdue, lateOf, hm, mdhm, dur, won, rateTxt };
 })(window);

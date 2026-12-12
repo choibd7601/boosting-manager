@@ -93,7 +93,7 @@ dialog::backdrop{background:#0008}
     <div class="live" id="live"></div>
     <div class="card" style="margin-top:14px">
       <h2>오늘 퇴근한 근무 (예상 vs 실제)</h2>
-      <div class="scroll"><table><thead><tr><th>직원</th><th>근무</th><th>캐릭터</th><th>출근 때</th><th>퇴근 때</th><th class="r">올린 경험치</th><th>목표</th></tr></thead><tbody id="doneBody"></tbody></table></div>
+      <div class="scroll"><table><thead><tr><th>직원</th><th>근무</th><th>캐릭터</th><th>출근 때</th><th>퇴근 때</th><th class="r">올린 경험치</th><th>목표</th><th class="r">아데나 (시작 → 종료)</th></tr></thead><tbody id="doneBody"></tbody></table></div>
     </div>
     <div class="card">
       <h2>목표 경험치</h2>
@@ -265,25 +265,33 @@ function renderLive(){
   $("#doneBody").replaceChildren(...LIVE.done.sort((a,b) => b.out - a.out).flatMap(a => charsOf(a).map(c => {
     const p = W.predict(a, c, now), t = tg[c], tv = t ? W.val(t) : null;
     return el("tr", {}, el("td", {}, a.name || nameOf(a.staffId)), el("td", {}, W.SHIFTS[a.shift].name + " " + W.hm(a.in) + "~" + W.hm(a.out)), el("td", {}, c),
-      el("td", { class:"mono" }, W.fmtExp(p.start)), el("td", { class:"mono" }, W.fmtExp(p.cur)),
-      el("td", { class:"mono r ok" }, p.cur != null ? "+" + ((p.cur - p.start)*100).toFixed(2) + "%" : "-"),
-      el("td", { class: tv == null ? "muted" : p.cur >= tv ? "ok" : "bad" }, tv == null ? "-" : W.fmtExp(tv) + (p.cur >= tv ? " 달성" : " 미달")));
+      el("td", { class:"mono" }, W.fmtExp(p.start, p.rel)), el("td", { class:"mono" }, W.fmtExp(p.cur, p.rel)),
+      el("td", { class:"mono r ok" }, p.cur != null ? (p.cur - p.start >= 0 ? "+" : "") + ((p.cur - p.start)*100).toFixed(2) + "%" : "-"),
+      el("td", { class: tv == null || p.rel ? "muted" : p.cur >= tv ? "ok" : "bad" }, tv == null ? "-" : W.fmtExp(tv) + (p.rel ? "" : p.cur >= tv ? " 달성" : " 미달")),
+      el("td", { class:"r mono" }, adenaTxt(a, c)));
   })));
   // 목표 목록
   $("#tgBody").replaceChildren(...(LIVE.targets||[]).sort((a,b) => a.char.localeCompare(b.char, "ko")).map(t =>
     el("tr", {}, el("td", {}, t.char), el("td", { class:"mono" }, W.fmtExp(W.val(t))),
       el("td"))));
 }
+function adenaTxt(a, c){
+  const ad = (a.adena || {})[c]; if (!ad) return "-";
+  const f = n => n == null ? "?" : Number(n).toLocaleString("ko-KR");
+  const d = ad.start != null && ad.end != null ? ad.end - ad.start : null;
+  return `${f(ad.start)} → ${f(ad.end)}` + (d != null ? ` (${d >= 0 ? "+" : ""}${d.toLocaleString("ko-KR")})` : "");
+}
 function charBox(a, c, t, now){
   const p = W.predict(a, c, now), tv = t ? W.val(t) : null;
-  const hit = tv != null && p.pred != null ? p.pred >= tv : null;
+  const hit = tv != null && p.pred != null && !p.rel ? p.pred >= tv : null;
   return el("div", { class:"ch" },
     el("div", { class:"row" }, el("span", { class:"cn" }, c + ((a.pcOf || {})[c] ? " · " + a.pcOf[c] : "")), el("span", { class:"grow" }), el("span", { class:"muted mono", style:"font-size:12px" }, W.rateTxt(p.rate))),
     el("div", { class:"pills" },
-      el("span", { class:"pill" }, "출근 ", el("b", {}, W.fmtExp(p.start))),
-      el("span", { class:"pill" }, "현재 ", el("b", {}, W.fmtExp(p.cur))),
-      el("span", { class:"pill " + (hit == null ? "pr" : hit ? "hit" : "miss") }, "퇴근 예상 ", el("b", {}, W.fmtExp(p.pred))),
-      t ? el("span", { class:"pill tg" }, "목표 ", el("b", {}, W.fmtExp(tv))) : null),
+      el("span", { class:"pill" }, "출근 ", el("b", {}, W.fmtExp(p.start, p.rel))),
+      el("span", { class:"pill" }, "현재 ", el("b", {}, W.fmtExp(p.cur, p.rel))),
+      el("span", { class:"pill " + (hit == null ? "pr" : hit ? "hit" : "miss") }, "퇴근 예상 ", el("b", {}, W.fmtExp(p.pred, p.rel))),
+      t ? el("span", { class:"pill tg" }, "목표 ", el("b", {}, W.fmtExp(tv))) : null,
+      (a.adena || {})[c] ? el("span", { class:"pill" }, "시작 아데나 ", el("b", {}, Number(a.adena[c].start || 0).toLocaleString("ko-KR"))) : null),
   );
 }
 async function saveTarget(char, level, pct){
