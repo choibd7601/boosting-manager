@@ -1,12 +1,13 @@
 // 직원 출퇴근 · 경험치 · 급여 API
 // 비밀번호 3가지 (버셀 환경변수)
-//   STAFF_PASSWORD : 직원페이지(/work) 공용 비밀번호 → 출근·퇴근·경험치 입력만
+//   (직원은 사장님이 등록한 각자의 아이디·비밀번호로 /work 에 로그인 → 출근·퇴근·경험치 입력만)
 //   BOARD_PASSWORD : 현황판 비밀번호 (기존) → 근무 현황(예상 경험치) 보기만
 //   ADMIN_PASSWORD : 사장님 전용 (/pay) → 시급·근태·급여·가불·목표 경험치
 // 시간은 모두 서버 시각으로 찍습니다 (각 컴퓨터 시계가 틀려도 상관없음).
 const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
 const TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
-const PW = { staff: process.env.STAFF_PASSWORD, board: process.env.BOARD_PASSWORD, admin: process.env.ADMIN_PASSWORD };
+const crypto = require("crypto");
+const PW = { board: process.env.BOARD_PASSWORD, admin: process.env.ADMIN_PASSWORD };
 
 const K = {
   staff: "gobap:staff",          // 기존: 이름·근무조 (현황판과 같이 씀)
@@ -16,7 +17,12 @@ const K = {
   pay: m => "gobap:pay:" + m,    // 보너스·특템·가불 (월별)
   settle: "gobap:settle",        // 정산 지급 완료
   targets: "gobap:targets",      // 캐릭터별 목표 경험치
+  sess: "gobap:work:sess",       // 직원 로그인: 토큰 → { staffId, exp }
 };
+const SESSION_MS = 16 * 3600e3;  // 로그인 유지 16시간 (한 근무 + 여유)
+const hashPw = (pw, salt) => crypto.scryptSync(String(pw), salt, 32).toString("hex");
+const cleanId = s => String(s ?? "").trim().toLowerCase().replace(/[^a-z0-9._-]/g, "").slice(0, 20);
+const pubPriv = p => { const { pwHash, salt, ...rest } = p; return { ...rest, hasPw: !!pwHash }; };
 
 async function redis(cmd) {
   const r = await fetch(URL_, {
@@ -64,17 +70,7 @@ async function findWho(body) {
     if (!s || (p && p.active === false)) return null;
     return { id, name: s.name, priv: p || { id, wageDay: 0, wageNight: 0 } };
   }
-  return findByCode(body.code);
-}
-async function findByCode(code) {
-  code = String(code || "").trim();
-  if (!code) return null;
-  const priv = await all(K.priv);
-  const p = priv.find(x => x.code === code && x.active !== false);
-  if (!p) return null;
-  const s = await one(K.staff, p.id);
-  if (!s) return null;
-  return { id: p.id, name: s.name, priv: p };
+  return null;
 }
 async function openOf(staffId) {
   const o = await one(K.open, staffId);
@@ -112,20 +108,48 @@ module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   const missing = [];
   if (!URL_ || !TOKEN) missing.push("Redis");
-  if (!PW.staff) missing.push("STAFF_PASSWORD");
   if (!PW.admin) missing.push("ADMIN_PASSWORD");
   if (missing.length) return res.status(501).json({ error: "not_configured", missing });
 
   const h = req.headers;
-  const role = h["x-admin-key"] && h["x-admin-key"] === PW.admin ? "admin"
-    : h["x-work-key"] && h["x-work-key"] === PW.staff ? "staff"
-    : h["x-board-key"] && PW.board && h["x-board-key"] === PW.board ? "board" : "";
-  if (!role) return res.status(401).json({ error: "wrong_password" });
-
   const op = (req.query && req.query.op) || "";
   try {
     const body = req.method === "POST" ? await readBody(req) : {};
     const now = Date.now();
+
+    /* ===== 직원 로그인 (아이디·비밀번호) ===== */
+    if (op === "signin") {
+      const loginId = cleanId(body.loginId);
+      if (!loginId || !body.password) return res.status(401).json({ error: "wrong_login" });
+      const failKey = "gobap:work:fail:" + loginId;
+      const fails = Number(await redis(["GET", failKey])) || 0;
+      if (fails >= 10) return res.status(429).json({ error: "too_many" });
+      const p = (await all(K.priv)).find(x => x.loginId === loginId && x.active !== false);
+      if (!p || !p.pwHash || hashPw(body.password, p.salt) !== p.pwHash) {
+        await redis(["INCR", failKey]); await redis(["EXPIRE", failKey, 600]);
+        return res.status(401).json({ error: "wrong_login" });
+      }
+      await redis(["DEL", failKey]);
+      const token = crypto.randomBytes(24).toString("hex");
+      await put(K.sess, token, { staffId: p.id, exp: now + SESSION_MS });
+      // 만료된 로그인 정리
+      const flat = (await redis(["HGETALL", K.sess])) || [];
+      for (let i = 0; i < flat.length; i += 2) { try { if (JSON.parse(flat[i + 1]).exp < now) await del(K.sess, flat[i]); } catch (e) {} }
+      return res.status(200).json({ token, now });
+    }
+    if (op === "signout") {
+      if (h["x-work-token"]) await del(K.sess, String(h["x-work-token"]));
+      return res.status(200).json({ ok: true });
+    }
+
+    let role = h["x-admin-key"] && h["x-admin-key"] === PW.admin ? "admin"
+      : h["x-board-key"] && PW.board && h["x-board-key"] === PW.board ? "board" : "";
+    let sessStaff = null;
+    if (!role && h["x-work-token"]) {
+      const sv = await one(K.sess, String(h["x-work-token"]));
+      if (sv && sv.exp > now) { role = "staff"; sessStaff = sv.staffId; }
+    }
+    if (!role) return res.status(401).json({ error: "wrong_password" });
 
     /* ===== 근무 현황 (현황판·관리) ===== */
     if (op === "live") {
@@ -140,7 +164,7 @@ module.exports = async (req, res) => {
 
     /* ===== 직원페이지 ===== */
     // 직원 이름 목록 (시급 없이) + 지금 근무 중인지
-    if (op === "roster" && (role === "staff" || role === "admin")) {
+    if (op === "roster" && role === "admin") {
       const [staff, priv, open] = await Promise.all([all(K.staff), all(K.priv), redis(["HGETALL", K.open])]);
       const off = new Set(priv.filter(p => p.active === false).map(p => p.id));
       const working = new Set((open || []).filter((_, i) => i % 2 === 0));
@@ -153,7 +177,7 @@ module.exports = async (req, res) => {
     }
     if (role === "staff" || (role === "admin" && ["login", "in", "exp", "out"].includes(op))) {
       if (!["login", "in", "exp", "out"].includes(op)) return res.status(403).json({ error: "forbidden" });
-      const who = await findWho(body);
+      const who = await findWho(role === "staff" ? { staffId: sessStaff } : body);
       if (!who) return res.status(404).json({ error: "no_staff" });
 
       if (op === "login") return res.status(200).json(await staffState(who));
@@ -198,19 +222,28 @@ module.exports = async (req, res) => {
     if (op === "admin") {
       const month = /^\d{4}-\d{2}$/.test(req.query.month || "") ? req.query.month : ymd(now).slice(0, 7);
       const [staff, priv, att, pay, settle, targets, open] = await Promise.all([
-        all(K.staff), all(K.priv), all(K.att(month)), all(K.pay(month)), all(K.settle), all(K.targets), all(K.open),
+        all(K.staff), all(K.priv).then(l => l.map(pubPriv)), all(K.att(month)), all(K.pay(month)), all(K.settle), all(K.targets), all(K.open),
       ]);
       return res.status(200).json({ month, staff, priv, att, pay, settle, targets, open, now });
     }
     if (op === "priv") {
-      const p = { id: clean(body.id), code: String(body.code || "").replace(/\D/g, "").slice(0, 8), wageDay: num(body.wageDay), wageNight: num(body.wageNight), active: body.active !== false };
-      if (!p.id) return res.status(400).json({ error: "id" });
-      if (p.code) {
-        const dup = (await all(K.priv)).find(x => x.code === p.code && x.id !== p.id);
-        if (dup) return res.status(409).json({ error: "dup_code" });
+      const id = clean(body.id);
+      if (!id) return res.status(400).json({ error: "id" });
+      const list = await all(K.priv);
+      const prev = list.find(x => x.id === id) || {};
+      const p = { ...prev, id, loginId: cleanId(body.loginId), wageDay: num(body.wageDay), wageNight: num(body.wageNight), active: body.active !== false };
+      delete p.code;
+      if (p.loginId && list.some(x => x.loginId === p.loginId && x.id !== id)) return res.status(409).json({ error: "dup_login" });
+      if (body.password) {
+        if (String(body.password).length < 4) return res.status(400).json({ error: "short_pw" });
+        p.salt = crypto.randomBytes(12).toString("hex");
+        p.pwHash = hashPw(body.password, p.salt);
+        // 비밀번호를 바꾸면 그 직원의 기존 로그인은 끊음
+        const flat = (await redis(["HGETALL", K.sess])) || [];
+        for (let i = 0; i < flat.length; i += 2) { try { if (JSON.parse(flat[i + 1]).staffId === id) await del(K.sess, flat[i]); } catch (e) {} }
       }
-      await put(K.priv, p.id, p);
-      return res.status(200).json({ ok: true, priv: p });
+      await put(K.priv, id, p);
+      return res.status(200).json({ ok: true, priv: pubPriv(p) });
     }
     if (op === "staff") {
       const m = { id: clean(body.id) || uid(), name: clean(body.name).slice(0, 20), shift: ["day", "night", "all"].includes(body.shift) ? body.shift : "day" };

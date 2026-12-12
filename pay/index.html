@@ -154,9 +154,9 @@ dialog::backdrop{background:#0008}
   <section id="tStaff" class="hidden">
     <div class="card">
       <h2>직원 설정</h2>
-      <p class="muted" style="margin-top:0">직원은 직원페이지에서 자기 이름을 누르고 컴퓨터 번호를 넣어 일을 시작해요. 퇴사한 직원은 재직 체크를 풀면 이름 목록에서 빠져요. 시급은 근무를 시작할 때의 금액으로 기록되고, 지난 기록은 근태·급여 화면에서 고칠 수 있어요.</p>
+      <p class="muted" style="margin-top:0">직원마다 아이디와 비밀번호를 정해 주세요. 직원은 직원페이지에서 그 아이디로 로그인하고 컴퓨터 번호를 넣어 일을 시작해요. 비밀번호는 저장 후 다시 보이지 않고, 잊으면 새로 정해 주면 돼요. 퇴사한 직원은 재직 체크를 풀면 로그인할 수 없어요. 시급은 근무를 시작할 때의 금액으로 기록되고, 지난 기록은 근태·급여 화면에서 고칠 수 있어요.</p>
       <div class="scroll"><table>
-        <thead><tr><th>이름</th><th>근무조</th><th class="r">주간 시급</th><th class="r">야간 시급</th><th>재직</th><th></th></tr></thead>
+        <thead><tr><th>이름</th><th>근무조</th><th>아이디</th><th>비밀번호</th><th class="r">주간 시급</th><th class="r">야간 시급</th><th>재직</th><th></th></tr></thead>
         <tbody id="staffBody"></tbody>
       </table></div>
       <form class="row" id="staffAdd" style="margin-top:10px">
@@ -168,7 +168,7 @@ dialog::backdrop{background:#0008}
     <div class="card">
       <h2>직원페이지 주소</h2>
       <p style="margin:0">각 컴퓨터 바탕화면에 바로가기를 만들어 주세요: <b class="mono" id="workUrl"></b></p>
-      <p class="muted">직원페이지 비밀번호는 컴퓨터마다 처음 한 번만 넣으면 돼요.</p>
+      <p class="muted">퇴근하거나 로그아웃하면 다음 사람이 자기 아이디로 로그인해요.</p>
     </div>
   </section>
 </main>
@@ -212,7 +212,7 @@ async function api(op, body, q=""){
   let j = {}; try { j = await r.json(); } catch(_) {}
   if (r.status === 401) { askPw(true); throw new Error("auth"); }
   if (r.status === 501) { setSync("버셀 환경변수 필요: " + (j.missing || []).join(", "), "err"); throw new Error("config"); }
-  if (!r.ok) { setSync(j.error === "dup_code" ? "직원코드가 다른 직원과 겹쳐요" : "저장 실패 (" + (j.error || r.status) + ")", "err"); throw Object.assign(new Error(j.error), { j }); }
+  if (!r.ok) { setSync(j.error === "dup_login" ? "아이디가 다른 직원과 겹쳐요" : j.error === "short_pw" ? "비밀번호는 4자 이상으로 해 주세요" : "저장 실패 (" + (j.error || r.status) + ")", "err"); throw Object.assign(new Error(j.error), { j }); }
   return j;
 }
 function setSync(t, c){ const s = $("#sync"); s.textContent = t; s.className = "sync " + (c||""); }
@@ -409,15 +409,18 @@ function renderStaff(){
   $("#workUrl").textContent = location.origin + "/work";
   $("#staffBody").replaceChildren(...D.staff.slice().sort((a,b) => a.name.localeCompare(b.name, "ko")).map(s => {
     const p = privOf(s.id);
+    const lid = el("input", { class:"t", style:"width:110px", value: p.loginId || "", placeholder:"영문·숫자", autocomplete:"off" });
+    const pw = el("input", { class:"t", style:"width:130px", type:"text", placeholder: p.hasPw ? "바꿀 때만 입력" : "새 비밀번호", autocomplete:"off" });
     const wd = el("input", { class:"t n", value: p.wageDay || "", placeholder:"주간 시급" });
     const wn = el("input", { class:"t n", value: p.wageNight || "", placeholder:"야간 시급" });
     const act = el("input", { type:"checkbox", checked: p.active !== false });
-    const save = async () => { try { await api("priv", { id: s.id, code: p.code || "", wageDay: wd.value, wageNight: wn.value, active: act.checked }); setSync(s.name + " 저장됨"); loadAll(); } catch(e) {} };
+    const save = async () => { try { await api("priv", { id: s.id, loginId: lid.value, password: pw.value, wageDay: wd.value, wageNight: wn.value, active: act.checked }); setSync(s.name + " 저장됨"); loadAll(); } catch(e) {} };
     return el("tr", {}, el("td", {}, s.name), el("td", {}, { day:"낮근무", night:"밤근무", all:"낮·밤" }[s.shift] || "-"),
+      el("td", {}, lid), el("td", {}, pw, p.hasPw ? el("span", { class:"flag ok" }, "설정됨") : el("span", { class:"flag warn" }, "없음")),
       el("td", { class:"r" }, wd), el("td", { class:"r" }, wn), el("td", {}, act),
       el("td", {}, el("button", { class:"btn sm primary", onclick: save }, "저장")));
   }));
-  if (!D.staff.length) $("#staffBody").append(el("tr", {}, el("td", { colspan:6, class:"muted" }, "등록된 직원이 없어요. 아래에서 추가하세요.")));
+  if (!D.staff.length) $("#staffBody").append(el("tr", {}, el("td", { colspan:8, class:"muted" }, "등록된 직원이 없어요. 아래에서 추가하세요.")));
 }
 $("#staffAdd").addEventListener("submit", async e => {
   e.preventDefault(); const f = e.target;
