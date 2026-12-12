@@ -511,7 +511,7 @@ function renderGoals(lateSet){
 }
 let blinkT = 0;
 function tick(){
-  const t = `VN ${W.hm(now())} · KR ${W.hmKR(now())}`; for (const id of ["#clock1","#clock2","#clock3","#clock4"]) $(id).textContent = t;
+  const t = `VN ${W.hm(now())}`; for (const id of ["#clock1","#clock2","#clock3","#clock4"]) $(id).textContent = t;
   if (!state || !state.att || !showing("sWork")) return;
   const a = state.att;
   $("#wDur").textContent = tx(W.dur(Math.max(0, Math.floor((now() - a.in) / 60000))));
