@@ -10,7 +10,8 @@ const crypto = require("crypto");
 const PW = { board: process.env.BOARD_PASSWORD, admin: process.env.ADMIN_PASSWORD };
 
 const K = {
-  staff: "gobap:staff",          // 기존: 이름·근무조 (현황판과 같이 씀)
+  managers: "gobap:staff",       // 현황판 '관리자 관리' 명단 (요청 담당자)
+  staff: "gobap:workers",        // 작업 직원 명단 (/pay 직원 설정에서 등록)
   priv: "gobap:staffpriv",       // 직원코드·시급 (사장님만)
   open: "gobap:att:open",        // 지금 근무 중: 직원 id → { id, month }
   att: m => "gobap:att:" + m,    // 근무 기록 (월별)
@@ -20,6 +21,18 @@ const K = {
   sess: "gobap:work:sess",
   wages: "gobap:wages",          // 전체 시급 { day, night } (한 필드 "all")       // 직원 로그인: 토큰 → { staffId, exp }
 };
+// 목표 경험치: 현황판 고객 카드에 넣은 목표(캐릭터 이름별) + 예전 방식 목록
+async function allTargets() {
+  const [cust, old] = await Promise.all([all("gobap:board"), all(K.targets)]);
+  const map = {};
+  for (const t of old) map[t.char] = t;
+  for (const c of cust) {
+    if (!c || !c.char || !Number(c.targetLv)) continue;
+    for (const ch of String(c.char).split(/[,/·\n]+/).map(x => x.trim()).filter(Boolean))
+      map[ch] = { char: ch, level: Math.round(Number(c.targetLv)), pct: Math.min(100, Math.max(0, Number(c.targetPct) || 0)) };
+  }
+  return Object.values(map);
+}
 const SESSION_MS = 16 * 3600e3;  // 로그인 유지 16시간 (한 근무 + 여유)
 const hashPw = (pw, salt) => crypto.scryptSync(String(pw), salt, 32).toString("hex");
 const cleanId = s => String(s ?? "").trim().toLowerCase().replace(/[^a-z0-9._-]/g, "").slice(0, 20);
@@ -90,7 +103,7 @@ async function lastChars(staffId) {
   return [];
 }
 async function staffState(who) {
-  const [att, targets] = await Promise.all([openOf(who.id), all(K.targets)]);
+  const [att, targets] = await Promise.all([openOf(who.id), allTargets()]);
   if (att) delete att.wage;
   return { staff: { id: who.id, name: who.name }, att, chars: att ? att.chars : await lastChars(who.id), targets, now: Date.now() };
 }
@@ -154,7 +167,7 @@ module.exports = async (req, res) => {
 
     /* ===== 근무 현황 (현황판·관리) ===== */
     if (op === "live") {
-      const [open, targets] = await Promise.all([all(K.open), all(K.targets)]);
+      const [open, targets] = await Promise.all([all(K.open), allTargets()]);
       const atts = (await Promise.all(open.map(o => one(K.att(o.month), o.id)))).filter(a => a && !a.out);
       // 오늘(지난 14시간) 퇴근한 기록도 결과 비교용으로
       const months = [...new Set([ymd(now).slice(0, 7), ymd(now - 864e5).slice(0, 7)])];
@@ -221,9 +234,16 @@ module.exports = async (req, res) => {
 
     /* ===== 사장님 (급여·근태) ===== */
     if (op === "admin") {
+      // 예전에 현황판 명단으로 만든 직원 계정이 있으면 작업 직원 명단으로 옮김 (한 번만)
+      if (!(await all(K.staff)).length) {
+        for (const p of await all(K.priv)) {
+          const m = await one(K.managers, p.id);
+          if (m && p.loginId) await put(K.staff, p.id, { id: p.id, name: m.name, shift: m.shift || "day" });
+        }
+      }
       const month = /^\d{4}-\d{2}$/.test(req.query.month || "") ? req.query.month : ymd(now).slice(0, 7);
       const [staff, priv, att, pay, settle, targets, open, wages] = await Promise.all([
-        all(K.staff), all(K.priv).then(l => l.map(pubPriv)), all(K.att(month)), all(K.pay(month)), all(K.settle), all(K.targets), all(K.open), one(K.wages, "all"),
+        all(K.staff), all(K.priv).then(l => l.map(pubPriv)), all(K.att(month)), all(K.pay(month)), all(K.settle), allTargets(), all(K.open), one(K.wages, "all"),
       ]);
       return res.status(200).json({ month, staff, priv, att, pay, settle, targets, open, wages: wages || { day: 0, night: 0 }, now });
     }
@@ -270,6 +290,11 @@ module.exports = async (req, res) => {
       const prev = await one(K.staff, m.id);
       await put(K.staff, m.id, { ...(prev || {}), ...m });
       return res.status(200).json({ ok: true, staff: m });
+    }
+    if (op === "staffdel") {
+      const id = clean(body.id);
+      await Promise.all([del(K.staff, id), del(K.priv, id), del(K.open, id)]);
+      return res.status(200).json({ ok: true });
     }
     if (op === "att") {
       const a = body.att || {};

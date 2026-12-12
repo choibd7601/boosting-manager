@@ -93,6 +93,9 @@ dialog::backdrop{background:#0008}
 .pcin{display:flex;gap:6px;margin-bottom:10px}
 .pcin button{white-space:nowrap;flex:none}
 .pcin input{flex:1;font-size:22px;font-family:var(--mono);text-align:center}
+.secsw{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;flex:none}
+.secsw button{border:0;background:transparent;padding:0 12px;font-weight:700;color:var(--muted)}
+.secsw button[aria-pressed="true"]{background:var(--accent);color:#04121f}
 .crow{border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-bottom:8px;background:var(--bg)}
 .crow .top{display:flex;align-items:center;gap:6px;margin-bottom:6px}
 .crow .cn{font-weight:700;font-size:17px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -144,9 +147,10 @@ dialog::backdrop{background:#0008}
   <div class="card">
     <div class="who" id="sName"></div>
     <p class="muted" style="text-align:center;margin:0 0 12px" id="sShift"></p>
-    <h2>컴퓨터 번호를 넣고 엔터</h2>
+    <h2>ATS / 일반을 고르고 번호를 넣은 뒤 엔터</h2>
     <form class="pcin" data-pc>
-      <input class="t" inputmode="numeric" placeholder="예: 12" maxlength="4">
+      <span class="secsw"><button type="button" data-sec="ats">ATS</button><button type="button" data-sec="normal">일반</button></span>
+      <input class="t" inputmode="numeric" placeholder="번호" maxlength="4">
       <button class="btn primary">추가</button>
     </form>
     <div id="rowsStart"></div>
@@ -177,7 +181,8 @@ dialog::backdrop{background:#0008}
       <h2>경험치 입력 (1시간마다)</h2>
       <div id="rowsWork"></div>
       <form class="pcin" data-pc>
-        <input class="t" inputmode="numeric" placeholder="컴퓨터 추가 (번호)" maxlength="4" style="font-size:16px">
+        <span class="secsw"><button type="button" data-sec="ats">ATS</button><button type="button" data-sec="normal">일반</button></span>
+        <input class="t" inputmode="numeric" placeholder="자리 추가 (번호)" maxlength="4" style="font-size:16px">
         <button class="btn sm">추가</button>
       </form>
       <button class="btn ghost sm" data-manual>+ 캐릭터 직접 추가</button>
@@ -216,7 +221,7 @@ dialog::backdrop{background:#0008}
 const W = window.Work;
 const $ = s => document.querySelector(s);
 const ls = { get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }, set(k,v){ try{ v == null ? localStorage.removeItem(k) : localStorage.setItem(k,v); }catch(e){} } };
-const LS_TOKEN = "gobap-work-token", LS_PC = "gobap-work-pc", LS_SIDE = "gobap-work-side";
+const LS_SEC = "gobap-work-sec", LS_TOKEN = "gobap-work-token", LS_PC = "gobap-work-pc", LS_SIDE = "gobap-work-side";
 const qs = new URLSearchParams(location.search);
 if (qs.get("pc")) ls.set(LS_PC, qs.get("pc"));
 let skew = 0;
@@ -287,18 +292,21 @@ $("#leave").onclick = () => logout();
 
 /* ---------- 컴퓨터 번호 → 캐릭터 ---------- */
 const splitChars = s => String(s || "").split(/[,/·\n]+/).map(x => x.trim()).filter(Boolean);
+let sec = ls.get(LS_SEC) === "normal" ? "normal" : "ats";
+const SEC_NAME = { ats: "ATS", normal: "일반" };
+function setSec(v){ sec = v; ls.set(LS_SEC, v); document.querySelectorAll("[data-sec]").forEach(b => b.setAttribute("aria-pressed", b.dataset.sec === sec)); }
+document.querySelectorAll("[data-sec]").forEach(b => b.onclick = () => { setSec(b.dataset.sec); const i = b.closest("form").querySelector("input"); i.focus(); });
+setSec(sec);
 function addPc(no, errBox){
   no = String(no).replace(/\D/g, "");
   if (!no) return;
-  const hit = pcs.filter(c => String(c.no) === no);
-  if (!hit.length) { errBox.textContent = `${no}번 컴퓨터에 등록된 캐릭터가 없어요. 현황판 고객 정보에 캐릭터 이름을 넣거나 '직접 추가'를 눌러 주세요.`; return; }
-  const multi = new Set(hit.map(c => c.section)).size > 1;
+  const hit = pcs.filter(c => String(c.no) === no && c.section === sec);
+  if (!hit.length) { errBox.textContent = `${SEC_NAME[sec]} ${no}번에 등록된 캐릭터가 없어요. 현황판 고객 정보에 캐릭터 이름을 넣거나 '직접 추가'를 눌러 주세요.`; return; }
   for (const c of hit) for (const ch of splitChars(c.char)) {
     if (rows.some(r => r.char === ch)) continue;
-    rows.push({ char: ch, pc: (multi ? (c.section === "normal" ? "일반 " : "ATS ") : "") + no + "번" });
+    rows.push({ char: ch, pc: `${SEC_NAME[sec]} ${no}번` });
   }
   errBox.textContent = "";
-  ls.set(LS_PC, no);
   renderRows();
 }
 document.querySelectorAll("form[data-pc]").forEach(f => f.addEventListener("submit", async e => {
