@@ -296,6 +296,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
   <select class="pick" id="pageSel" aria-label="화면 선택"></select>
   <button class="btn" id="openStaff">관리자 관리</button>
   <a class="btn" href="/pay" style="text-decoration:none">근태·급여</a>
+  <a class="btn" href="/settle" style="text-decoration:none">정산</a>
   <button class="btn" id="openNotes">게시판<span class="badge" id="badge"></span></button>
   <button class="btn" id="openImport">일괄 입력</button>
   <button class="btn primary" id="addCustomer">+ 고객 추가</button>
@@ -550,6 +551,13 @@ $("#pwForm").addEventListener("submit", () => {
   load();
 });
 
+// 결제 완료 → 정산 장부에 입금으로 기록 (같은 결제일의 미수 항목이 있으면 입금으로 바뀜)
+function recordPaid(c){
+  if (mode !== "server" || !c.payDate) return;
+  const e = { id: c.id + "|" + c.payDate, cid: c.id, no: c.no, sec: secOf(c), name: c.name || "", due: c.payDate,
+    date: kstParts().date, amount: Number(c.amount) || 0, status: "paid", src: "board", updated: Date.now() };
+  api("POST", { items: [e] }, "merge=1", "ledger").catch(() => setSync("정산 기록 실패", "err"));
+}
 function touch(c){
   c.updated = Date.now();
   if (mode === "local") { ls.set(LS_DATA, JSON.stringify(customers)); return; }
@@ -796,6 +804,7 @@ function card(c, s){
         c.payDate ? el("button", { class:"paid", type:"button", onclick: () => {
           const next = addMonth(c.payDate);
           if (!confirm(`${c.name || c.no + "번"} 결제 완료 처리할까요?\n다음 결제일: ${next}`)) return;
+          recordPaid(c);
           c.payDate = next; touch(c); render();
         }}, "결제 완료") : null
       )
