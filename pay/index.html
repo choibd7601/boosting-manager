@@ -191,6 +191,7 @@ dialog::backdrop{background:#0008}
 <script>
 "use strict";
 const W = window.Work, KST = 9*3600e3;
+const pcShow = t => String(t || "").replace(/(?:일반|육성)\s*(\d+)번?/g, "PC $1").replace(/ATS\s*(\d+)번/g, "ATS $1");
 const $ = s => document.querySelector(s);
 const ls = { get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }, set(k,v){ try{ v == null ? localStorage.removeItem(k) : localStorage.setItem(k,v); }catch(e){} } };
 const LS_ADMIN = "gobap-admin-key", LS_TAB = "gobap-admin-tab";
@@ -285,7 +286,7 @@ function charBox(a, c, t, now){
   const p = W.predict(a, c, now), tv = t ? t.gain : null, pg = W.gainOf(p);
   const hit = tv != null && pg != null ? pg >= tv : null;
   return el("div", { class:"ch" },
-    el("div", { class:"row" }, el("span", { class:"cn" }, c + ((a.pcOf || {})[c] ? " · " + a.pcOf[c] : "")), el("span", { class:"grow" }), el("span", { class:"muted mono", style:"font-size:12px" }, W.rateTxt(p.rate))),
+    el("div", { class:"row" }, el("span", { class:"cn" }, ((a.pcOf || {})[c] ? pcShow(a.pcOf[c]) + " · " : "") + c), el("span", { class:"grow" }), el("span", { class:"muted mono", style:"font-size:12px" }, W.rateTxt(p.rate))),
     el("div", { class:"pills" },
       el("span", { class:"pill" }, "출근 ", el("b", {}, W.fmtExp(p.start, p.rel))),
       el("span", { class:"pill" }, "현재 ", el("b", {}, W.fmtExp(p.cur, p.rel))),
@@ -365,7 +366,7 @@ function renderDetail(P){
       el("td", { class:"r" }, el("input", { class:"t n", style:"width:70px", placeholder:"시간", value: a.mins != null ? (a.mins/60) : "", disabled:dis, title:"비우면 자동 계산", onchange: ch("mins", v => v === "" ? null : Math.round(Number(v)*60)) })),
       el("td", { class:"r" }, el("input", { class:"t n", value: a.wage || 0, disabled:dis, onchange: ch("wage", v => Number(String(v).replace(/[^\d]/g,"")) || 0) })),
       el("td", { class:"r mono" }, a.out || a.mins != null ? W.won(W.daily(a)) : "-"),
-      el("td", { class:"muted" }, a.pc || "", a.edited ? el("span", { class:"flag" }, "수정됨") : null),
+      el("td", { class:"muted" }, pcShow(a.pc), a.edited ? el("span", { class:"flag" }, "수정됨") : null),
       el("td", {}, locked ? null : el("button", { class:"btn x", title:"이 근무 지우기", onclick: () => delAtt(a) }, "×")));
   }));
   if (!s.atts.length) $("#attBody").append(el("tr", {}, el("td", { colspan: 11, class:"muted" }, "이 기간 근무 기록이 없어요.")));
