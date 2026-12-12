@@ -17,7 +17,8 @@ const K = {
   pay: m => "gobap:pay:" + m,    // 보너스·특템·가불 (월별)
   settle: "gobap:settle",        // 정산 지급 완료
   targets: "gobap:targets",      // 캐릭터별 목표 경험치
-  sess: "gobap:work:sess",       // 직원 로그인: 토큰 → { staffId, exp }
+  sess: "gobap:work:sess",
+  wages: "gobap:wages",          // 전체 시급 { day, night } (한 필드 "all")       // 직원 로그인: 토큰 → { staffId, exp }
 };
 const SESSION_MS = 16 * 3600e3;  // 로그인 유지 16시간 (한 근무 + 여유)
 const hashPw = (pw, salt) => crypto.scryptSync(String(pw), salt, 32).toString("hex");
@@ -189,7 +190,7 @@ module.exports = async (req, res) => {
           const chars = (Array.isArray(body.chars) ? body.chars : []).map(clean).filter(Boolean).slice(0, 12);
           att = {
             id: uid(), staffId: who.id, name: who.name, workDate, shift, in: now, out: null,
-            pc: clean(body.pc), wage: num(shift === "day" ? who.priv.wageDay : who.priv.wageNight),
+            pc: clean(body.pc), wage: num(((await one(K.wages, "all")) || {})[shift]),
             chars, exp: cleanEntries(body.entries, now), ext: false, edited: false, pcOf: cleanPcOf(body.pcOf),
           };
           att.chars = [...new Set([...att.chars, ...att.exp.map(e => e.char)])];
@@ -221,17 +222,35 @@ module.exports = async (req, res) => {
     /* ===== 사장님 (급여·근태) ===== */
     if (op === "admin") {
       const month = /^\d{4}-\d{2}$/.test(req.query.month || "") ? req.query.month : ymd(now).slice(0, 7);
-      const [staff, priv, att, pay, settle, targets, open] = await Promise.all([
-        all(K.staff), all(K.priv).then(l => l.map(pubPriv)), all(K.att(month)), all(K.pay(month)), all(K.settle), all(K.targets), all(K.open),
+      const [staff, priv, att, pay, settle, targets, open, wages] = await Promise.all([
+        all(K.staff), all(K.priv).then(l => l.map(pubPriv)), all(K.att(month)), all(K.pay(month)), all(K.settle), all(K.targets), all(K.open), one(K.wages, "all"),
       ]);
-      return res.status(200).json({ month, staff, priv, att, pay, settle, targets, open, now });
+      return res.status(200).json({ month, staff, priv, att, pay, settle, targets, open, wages: wages || { day: 0, night: 0 }, now });
+    }
+    // 전체 주간·야간 시급. applyFrom(YYYY-MM-DD)을 주면 그날 이후 근무 중 지급 완료되지 않은 기록에도 새 시급 적용
+    if (op === "wages") {
+      const w = { day: num(body.day), night: num(body.night), at: now };
+      await put(K.wages, "all", w);
+      let changed = 0;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(body.applyFrom || "")) {
+        const paid = new Set((await all(K.settle)).map(x => x.key));
+        const months = [...new Set([body.applyFrom.slice(0, 7), ymd(now).slice(0, 7)])];
+        for (const m of months) for (const a of await all(K.att(m))) {
+          if (a.workDate < body.applyFrom) continue;
+          const d = +a.workDate.slice(8), pk = `${a.workDate.slice(0, 7)}-${d <= 15 ? 1 : 2}|${a.staffId}`;
+          if (paid.has(pk)) continue;
+          const nw = a.shift === "night" ? w.night : w.day;
+          if (a.wage !== nw) { a.wage = nw; await put(K.att(m), a.id, a); changed++; }
+        }
+      }
+      return res.status(200).json({ ok: true, wages: w, changed });
     }
     if (op === "priv") {
       const id = clean(body.id);
       if (!id) return res.status(400).json({ error: "id" });
       const list = await all(K.priv);
       const prev = list.find(x => x.id === id) || {};
-      const p = { ...prev, id, loginId: cleanId(body.loginId), wageDay: num(body.wageDay), wageNight: num(body.wageNight), active: body.active !== false };
+      const p = { ...prev, id, loginId: cleanId(body.loginId), active: body.active !== false };
       delete p.code;
       if (p.loginId && list.some(x => x.loginId === p.loginId && x.id !== id)) return res.status(409).json({ error: "dup_login" });
       if (body.password) {

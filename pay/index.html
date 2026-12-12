@@ -153,10 +153,20 @@ dialog::backdrop{background:#0008}
   <!-- 직원 설정 -->
   <section id="tStaff" class="hidden">
     <div class="card">
+      <h2>시급 (전체 직원 공통)</h2>
+      <form class="row" id="wageForm">
+        <label>주간 시급 <input class="t n" name="day" inputmode="numeric" style="width:110px"> 원</label>
+        <label>야간 시급 <input class="t n" name="night" inputmode="numeric" style="width:110px"> 원</label>
+        <label class="muted"><input type="checkbox" name="apply" checked> 이번 정산 기간의 지급 전 기록에도 적용</label>
+        <button class="btn primary">저장</button>
+      </form>
+      <p class="muted" style="margin-bottom:0">새 근무는 출근할 때의 시급으로 기록돼요. 특정 날짜만 다르게 하려면 근태·급여 화면에서 그날 시급을 고치면 돼요.</p>
+    </div>
+    <div class="card">
       <h2>직원 설정</h2>
-      <p class="muted" style="margin-top:0">직원마다 아이디와 비밀번호를 정해 주세요. 직원은 직원페이지에서 그 아이디로 로그인하고 컴퓨터 번호를 넣어 일을 시작해요. 비밀번호는 저장 후 다시 보이지 않고, 잊으면 새로 정해 주면 돼요. 퇴사한 직원은 재직 체크를 풀면 로그인할 수 없어요. 시급은 근무를 시작할 때의 금액으로 기록되고, 지난 기록은 근태·급여 화면에서 고칠 수 있어요.</p>
+      <p class="muted" style="margin-top:0">직원마다 아이디와 비밀번호를 정해 주세요. 직원은 직원페이지에서 그 아이디로 로그인하고 컴퓨터 번호를 넣어 일을 시작해요. 비밀번호는 저장 후 다시 보이지 않고, 잊으면 새로 정해 주면 돼요. 퇴사한 직원은 재직 체크를 풀면 로그인할 수 없어요. </p>
       <div class="scroll"><table>
-        <thead><tr><th>이름</th><th>근무조</th><th>아이디</th><th>비밀번호</th><th class="r">주간 시급</th><th class="r">야간 시급</th><th>재직</th><th></th></tr></thead>
+        <thead><tr><th>이름</th><th>근무조</th><th>아이디</th><th>비밀번호</th><th>재직</th><th></th></tr></thead>
         <tbody id="staffBody"></tbody>
       </table></div>
       <form class="row" id="staffAdd" style="margin-top:10px">
@@ -230,6 +240,7 @@ document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => setTab(b.
 
 /* ---------- 불러오기 ---------- */
 const nameOf = id => (D.staff.find(s => s.id === id) || {}).name || "(삭제된 직원)";
+const num0 = v => Number(v) || 0;
 const privOf = id => D.priv.find(p => p.id === id) || { id, code:"", wageDay:0, wageNight:0, active:true };
 async function loadAll(){
   if (!ls.get(LS_ADMIN)) return askPw(false);
@@ -375,7 +386,7 @@ async function delAtt(a){
 $("#addAtt").onclick = () => {
   const P = period(), d = inP(today(), P) ? today() : P.from, pv = privOf(sel), shift = (D.staff.find(s => s.id === sel) || {}).shift === "night" ? "night" : "day";
   const a = { id: Date.now().toString(36) + Math.random().toString(36).slice(2,6), staffId: sel, name: nameOf(sel), workDate: d, shift, exp: [], chars: [], ext: false, pc: "직접 입력",
-    wage: shift === "day" ? pv.wageDay : pv.wageNight };
+    wage: num0((D.wages || {})[shift]) };
   const sc = W.schedule(a); a.in = sc.start; a.out = sc.end;
   saveAtt(a);
 };
@@ -406,22 +417,31 @@ $("#csv").onclick = () => {
 
 /* ---------- 직원 설정 ---------- */
 function renderStaff(){
+  const wf = $("#wageForm"), wg = D.wages || {};
+  if (document.activeElement.form !== wf) { wf.day.value = wg.day || ""; wf.night.value = wg.night || ""; }
   $("#workUrl").textContent = location.origin + "/work";
   $("#staffBody").replaceChildren(...D.staff.slice().sort((a,b) => a.name.localeCompare(b.name, "ko")).map(s => {
     const p = privOf(s.id);
     const lid = el("input", { class:"t", style:"width:110px", value: p.loginId || "", placeholder:"영문·숫자", autocomplete:"off" });
     const pw = el("input", { class:"t", style:"width:130px", type:"text", placeholder: p.hasPw ? "바꿀 때만 입력" : "새 비밀번호", autocomplete:"off" });
-    const wd = el("input", { class:"t n", value: p.wageDay || "", placeholder:"주간 시급" });
-    const wn = el("input", { class:"t n", value: p.wageNight || "", placeholder:"야간 시급" });
     const act = el("input", { type:"checkbox", checked: p.active !== false });
-    const save = async () => { try { await api("priv", { id: s.id, loginId: lid.value, password: pw.value, wageDay: wd.value, wageNight: wn.value, active: act.checked }); setSync(s.name + " 저장됨"); loadAll(); } catch(e) {} };
+    const save = async () => { try { await api("priv", { id: s.id, loginId: lid.value, password: pw.value, active: act.checked }); setSync(s.name + " 저장됨"); loadAll(); } catch(e) {} };
     return el("tr", {}, el("td", {}, s.name), el("td", {}, { day:"낮근무", night:"밤근무", all:"낮·밤" }[s.shift] || "-"),
       el("td", {}, lid), el("td", {}, pw, p.hasPw ? el("span", { class:"flag ok" }, "설정됨") : el("span", { class:"flag warn" }, "없음")),
-      el("td", { class:"r" }, wd), el("td", { class:"r" }, wn), el("td", {}, act),
+      el("td", {}, act),
       el("td", {}, el("button", { class:"btn sm primary", onclick: save }, "저장")));
   }));
-  if (!D.staff.length) $("#staffBody").append(el("tr", {}, el("td", { colspan:8, class:"muted" }, "등록된 직원이 없어요. 아래에서 추가하세요.")));
+  if (!D.staff.length) $("#staffBody").append(el("tr", {}, el("td", { colspan:6, class:"muted" }, "등록된 직원이 없어요. 아래에서 추가하세요.")));
 }
+$("#wageForm").addEventListener("submit", async e => {
+  e.preventDefault(); const f = e.target;
+  const day = f.day.value.replace(/[^\d]/g, ""), night = f.night.value.replace(/[^\d]/g, "");
+  try {
+    const j = await api("wages", { day, night, applyFrom: f.apply.checked ? W.period(today()).from : "" });
+    setSync(`시급 저장됨${j.changed ? " · 기록 " + j.changed + "건에 적용" : ""}`);
+  } catch(e) {}
+  loadAll();
+});
 $("#staffAdd").addEventListener("submit", async e => {
   e.preventDefault(); const f = e.target;
   try { await api("staff", { name: f.name.value, shift: f.shift.value }); f.reset(); } catch(e) {}
