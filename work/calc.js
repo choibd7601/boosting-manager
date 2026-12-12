@@ -1,7 +1,8 @@
 // 근무시간 · 일당 · 예상 경험치 계산 (직원페이지 · 관리페이지 · 현황판이 같이 씀)
 (function (g) {
   "use strict";
-  const KST = 9 * 3600e3, H = 3600e3, M = 60e3;
+  // 근무시간은 베트남 시간(UTC+7) 기준. 컴퓨터 시계(한국 시간)는 쓰지 않고 서버 시각만 씀
+  const KST = 7 * 3600e3, KR = 9 * 3600e3, H = 3600e3, M = 60e3;
   const SHIFTS = {
     day:   { name: "주간", start: 7 * 60,  end: 18 * 60 + 30 },        // 07:00 ~ 18:30
     night: { name: "야간", start: 19 * 60, end: 24 * 60 + 6 * 60 + 30 }, // 19:00 ~ 다음날 06:30
@@ -9,8 +10,8 @@
   const LUNCH = 30;           // 점심 30분 (근무 6시간 넘으면 뺌)
   const EXP_EVERY = 60;       // 경험치 입력 간격(분)
 
-  // "2026-12-12" + 분 → 그 한국 시각의 타임스탬프
-  const at = (workDate, minutes) => Date.parse(workDate + "T00:00:00+09:00") + minutes * M;
+  // "2026-12-12" + 분 → 그 베트남 시각의 타임스탬프
+  const at = (workDate, minutes) => Date.parse(workDate + "T00:00:00+07:00") + minutes * M;
   function schedule(a) {
     const s = SHIFTS[a.shift] || SHIFTS.day;
     return { start: at(a.workDate, s.start), end: at(a.workDate, s.end) };
@@ -88,10 +89,11 @@
 
   /* ---------- 표시 ---------- */
   const hm = t => t ? new Date(t + KST).toISOString().slice(11, 16) : "--:--";
+  const hmKR = t => t ? new Date(t + KR).toISOString().slice(11, 16) : "--:--";
   const mdhm = t => t ? new Date(t + KST).toISOString().slice(5, 16).replace("-", ".").replace("T", " ") : "-";
   const dur = m => `${Math.floor(m / 60)}시간${m % 60 ? " " + (m % 60) + "분" : ""}`;
   const rateTxt = r => r == null ? "" : "시간당 " + (r >= 0 ? "+" : "") + (r * 100).toFixed(2) + "%";
   const won = n => (Number(n) || 0).toLocaleString("ko-KR") + "원";
 
-  g.Work = { SHIFTS, LUNCH, EXP_EVERY, schedule, minutes, late, early, daily, period, val, fmtExp, fmtEntry, gainOf, pctTxt, predict, overdue, lateOf, hm, mdhm, dur, won, rateTxt };
+  g.Work = { hmKR, TZ: KST, SHIFTS, LUNCH, EXP_EVERY, schedule, minutes, late, early, daily, period, val, fmtExp, fmtEntry, gainOf, pctTxt, predict, overdue, lateOf, hm, mdhm, dur, won, rateTxt };
 })(window);

@@ -424,7 +424,7 @@ function readRows(){
 /* ---------- 일 시작 ---------- */
 function startTexts(){
   $("#sName").textContent = me.name + L(" 님", "");
-  const h = new Date(now() + 9*3600e3).getUTCHours();
+  const h = new Date(now() + W.TZ).getUTCHours();
   $("#sShift").textContent = (h >= 4 && h < 16) ? L("주간 근무 07:00 ~ 18:30", "Ca ngày 07:00 ~ 18:30") : L("야간 근무 19:00 ~ 다음날 06:30", "Ca đêm 19:00 ~ 06:30 hôm sau");
 }
 function startScreen(){
@@ -511,7 +511,7 @@ function renderGoals(lateSet){
 }
 let blinkT = 0;
 function tick(){
-  const t = W.hm(now()); for (const id of ["#clock1","#clock2","#clock3","#clock4"]) $(id).textContent = t;
+  const t = `VN ${W.hm(now())} · KR ${W.hmKR(now())}`; for (const id of ["#clock1","#clock2","#clock3","#clock4"]) $(id).textContent = t;
   if (!state || !state.att || !showing("sWork")) return;
   const a = state.att;
   $("#wDur").textContent = tx(W.dur(Math.max(0, Math.floor((now() - a.in) / 60000))));
