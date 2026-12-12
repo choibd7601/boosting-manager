@@ -4,7 +4,7 @@
 const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
 const TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
 const PASSWORD = process.env.BOARD_PASSWORD;
-const KEYS = { board: "gobap:board", notes: "gobap:notes", staff: "gobap:staff" };
+const KEYS = { board: "gobap:board", notes: "gobap:notes", staff: "gobap:staff", ledger: "gobap:ledger" };
 
 async function redis(cmd) {
   const r = await fetch(URL_, {
@@ -63,10 +63,18 @@ module.exports = async (req, res) => {
       const list = body.items || body.customers || (body.customer ? [body.customer] : []);
       if (!list.length) return res.status(400).json({ error: "empty" });
       const cmd = ["HSET", KEY];
-      for (const c of list) {
+      // 정산 장부: merge=1 이면 기존 항목(메모 등)에 덮어쓰기
+      const merge = kind === "ledger" && req.query && req.query.merge;
+      for (let c of list) {
         if (!c || !c.id) continue;
+        if (merge) {
+          let old = null;
+          try { old = JSON.parse((await redis(["HGET", KEY, String(c.id)])) || "null"); } catch (e) {}
+          if (old) c = Object.assign({}, old, c, { memo: c.memo || old.memo || "" });
+        }
         cmd.push(String(c.id), JSON.stringify(c));
       }
+      if (cmd.length < 4) return res.status(400).json({ error: "empty" });
       await redis(cmd);
       return res.status(200).json({ ok: true });
     }

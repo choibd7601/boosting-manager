@@ -19,17 +19,18 @@ const K = {
   settle: "gobap:settle",        // 정산 지급 완료
   targets: "gobap:targets",      // 캐릭터별 목표 경험치
   sess: "gobap:work:sess",
+  charlv: "gobap:charlv",        // 캐릭터별 마지막으로 알려진 레벨·경험치 { level, pct, at }
   wages: "gobap:wages",          // 전체 시급 { day, night } (한 필드 "all")       // 직원 로그인: 토큰 → { staffId, exp }
 };
 // 목표 경험치: 현황판 고객 카드에 넣은 목표(캐릭터 이름별) + 예전 방식 목록
 async function allTargets() {
   const [cust, old] = await Promise.all([all("gobap:board"), all(K.targets)]);
   const map = {};
-  for (const t of old) map[t.char] = t;
+  // 목표 = 한 근무 동안 올릴 경험치 % (gain)
   for (const c of cust) {
-    if (!c || !c.char || !Number(c.targetLv)) continue;
-    for (const ch of String(c.char).split(/[,/·\n]+/).map(x => x.trim()).filter(Boolean))
-      map[ch] = { char: ch, level: Math.round(Number(c.targetLv)), pct: Math.min(100, Math.max(0, Number(c.targetPct) || 0)) };
+    const gain = Number(c && c.targetGain);
+    if (!c || !c.char || !(gain > 0)) continue;
+    for (const ch of String(c.char).split(/[,/·\n]+/).map(x => x.trim()).filter(Boolean)) map[ch] = { char: ch, gain };
   }
   return Object.values(map);
 }
@@ -112,11 +113,39 @@ function cleanPcOf(o) {
   if (o && typeof o === "object") for (const k of Object.keys(o).slice(0, 12)) out[clean(k)] = clean(o[k]).slice(0, 12);
   return out;
 }
-function cleanEntries(entries, at) {
-  return (Array.isArray(entries) ? entries : [])
-    .map(e => ({ char: clean(e.char), level: Math.round(num(e.level)), pct: Math.min(100, Math.max(0, num(e.pct))), at }))
-    .filter(e => e.char && e.level > 0);
+// 경험치 %만 받아서 레벨을 계산: 직전보다 50% 넘게 줄면 레벨업(+1), 조금 줄면 사망 등 경험치 손실로 봄
+const LEVELUP_DROP = 50;
+async function knownLevel(char) {
+  const [cl, cust] = await Promise.all([one(K.charlv, char), all("gobap:board")]);
+  let best = cl && cl.level ? cl : null;
+  for (const c of cust) {
+    if (!c || !Number(c.curLv)) continue;
+    if (!String(c.char || "").split(/[,/·\n]+/).map(x => x.trim()).includes(char)) continue;
+    const at = Number(c.curLvAt) || 0;
+    if (!best || at > (best.at || 0)) best = { level: Math.round(Number(c.curLv)), pct: null, at };
+  }
+  return best;
 }
+async function applyEntries(att, entries, at) {
+  const out = [];
+  for (const raw of Array.isArray(entries) ? entries : []) {
+    const char = clean(raw.char), pct = Math.min(100, Math.max(0, num(raw.pct)));
+    if (!char || raw.pct === "" || raw.pct == null) continue;
+    const prev = [...(att.exp || []), ...out].filter(e => e.char === char).pop();
+    let level, rel;
+    if (prev) { level = prev.level + (prev.pct - pct > LEVELUP_DROP ? 1 : 0); rel = !!prev.rel; }
+    else {
+      const k = await knownLevel(char);
+      if (k) { level = k.level + (k.pct != null && k.pct - pct > LEVELUP_DROP ? 1 : 0); rel = false; }
+      else { level = 0; rel = true; }   // 레벨을 모르면 레벨업 횟수만 셈
+    }
+    const e = { char, level, pct, at };
+    if (rel) e.rel = true; else await put(K.charlv, char, { level, pct, at });
+    out.push(e);
+  }
+  return out;
+}
+const cleanAdena = o => { const r = {}; if (o && typeof o === "object") for (const k of Object.keys(o).slice(0, 12)) { const v = String(o[k] ?? "").replace(/[^\d]/g, ""); if (v) r[clean(k)] = Number(v); } return r; };
 
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
@@ -173,7 +202,9 @@ module.exports = async (req, res) => {
       const months = [...new Set([ymd(now).slice(0, 7), ymd(now - 864e5).slice(0, 7)])];
       const done = (await Promise.all(months.map(m => all(K.att(m))))).flat().filter(a => a.out && now - a.out < 14 * 3600e3);
       const strip = a => { const { wage, ...rest } = a; return role === "admin" ? a : rest; };
-      return res.status(200).json({ live: atts.map(strip), done: done.map(strip), targets, now });
+      const lf = (await redis(["HGETALL", K.charlv])) || [], levels = {};
+      for (let i = 0; i < lf.length; i += 2) { try { levels[lf[i]] = JSON.parse(lf[i + 1]); } catch (e) {} }
+      return res.status(200).json({ live: atts.map(strip), done: done.map(strip), targets, levels, now });
     }
 
     /* ===== 직원페이지 ===== */
@@ -204,8 +235,10 @@ module.exports = async (req, res) => {
           att = {
             id: uid(), staffId: who.id, name: who.name, workDate, shift, in: now, out: null,
             pc: clean(body.pc), wage: num(((await one(K.wages, "all")) || {})[shift]),
-            chars, exp: cleanEntries(body.entries, now), ext: false, edited: false, pcOf: cleanPcOf(body.pcOf),
+            chars, exp: [], ext: false, edited: false, pcOf: cleanPcOf(body.pcOf), adena: {},
           };
+          att.exp = await applyEntries(att, body.entries, now);
+          for (const [k, v] of Object.entries(cleanAdena(body.adena))) att.adena[k] = { start: v };
           att.chars = [...new Set([...att.chars, ...att.exp.map(e => e.char)])];
           const month = workDate.slice(0, 7);
           await Promise.all([put(K.att(month), att.id, att), put(K.open, who.id, { id: att.id, month })]);
@@ -215,7 +248,10 @@ module.exports = async (req, res) => {
 
       const att = await openOf(who.id);
       if (!att) return res.status(409).json({ error: "not_working" });
-      const ent = cleanEntries(body.entries, now);
+      const ent = await applyEntries(att, body.entries, now);
+      att.adena = att.adena || {};
+      for (const [k, v] of Object.entries(cleanAdena(body.adena))) if (!att.adena[k] || att.adena[k].start == null) att.adena[k] = { ...(att.adena[k] || {}), start: v };
+      if (op === "out") for (const [k, v] of Object.entries(cleanAdena(body.adenaEnd))) att.adena[k] = { ...(att.adena[k] || {}), end: v };
       att.exp = (att.exp || []).concat(ent);
       att.chars = [...new Set([...(att.chars || []), ...ent.map(e => e.char)])];
       if (body.pcOf) att.pcOf = { ...(att.pcOf || {}), ...cleanPcOf(body.pcOf) };

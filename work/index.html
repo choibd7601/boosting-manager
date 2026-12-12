@@ -61,7 +61,7 @@ h2{font-size:15px;margin:0 0 10px;color:var(--muted);font-weight:500}
 .goal .nums{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;font-size:13px}
 .goal .nums b{font-family:var(--mono);font-weight:600}
 .pill{border-radius:8px;padding:2px 7px;background:var(--panel2)}
-.pill.tg{color:var(--day)} .pill.pr{color:var(--accent)} .pill.hit{color:var(--ok)} .pill.miss{color:var(--bad)}
+.pill.tg{color:var(--day)} .pill.red{color:#fff;background:var(--bad)} .pill.pr{color:var(--accent)} .pill.hit{color:var(--ok)} .pill.miss{color:var(--bad)}
 
 /* 경험치 입력 */
 .exprow{display:grid;grid-template-columns:minmax(0,1fr) 62px 92px 30px;gap:6px;margin-bottom:6px;align-items:center}
@@ -101,7 +101,12 @@ dialog::backdrop{background:#0008}
 .crow .cn{font-weight:700;font-size:17px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .crow .pc{font-family:var(--mono);font-size:12px;border-radius:7px;padding:1px 7px;background:var(--panel2);color:var(--muted)}
 .crow .x{border:0;background:transparent;color:var(--muted);font-size:18px}
-.crow .ins{display:grid;grid-template-columns:80px 1fr;gap:6px}
+.crow .ins{display:grid;grid-template-columns:1fr;gap:6px}
+.crow .ins.two{grid-template-columns:1fr 1fr}
+.crow .ins label{display:grid;gap:2px;font-size:12px;color:var(--muted)}
+.outad{display:grid;gap:8px;margin:10px 0}
+.outad label{display:grid;gap:2px;font-size:13px;color:var(--muted)}
+.outad input{font-size:18px}
 .crow .ins input{font-size:18px}
 .crow .hint{font-size:12px;color:var(--muted);margin-top:4px}
 .crow.over{animation:blink 1s steps(1) infinite;border-color:var(--bad)}
@@ -208,6 +213,8 @@ dialog::backdrop{background:#0008}
   <form method="dialog">
     <h1>퇴근할까요?</h1>
     <p class="muted" id="outMsg"></p>
+    <div class="outad" id="outAdena"></div>
+    <p class="err" id="outErr"></p>
     <div style="display:flex;gap:8px;justify-content:flex-end">
       <button class="btn" value="no">취소</button>
       <button class="btn out" value="yes">퇴근</button>
@@ -323,7 +330,7 @@ function renderRows(focusLast){
   const box = rowBox();
   // 입력해 둔 값은 유지
   const keep = {};
-  box.querySelectorAll(".crow").forEach((r, i) => { keep[i] = { l: r.querySelector(".l").value, p: r.querySelector(".p").value, c: r.querySelector("input.cname") ? r.querySelector("input.cname").value : null }; });
+  box.querySelectorAll(".crow").forEach((r, i) => { const ad = r.querySelector(".ad"); keep[i] = { a: ad ? ad.value : "", p: r.querySelector(".p").value, c: r.querySelector("input.cname") ? r.querySelector("input.cname").value : null }; });
   box.replaceChildren(...rows.map((r, i) => {
     if (keep[i] && keep[i].c != null) r.char = keep[i].c.trim();
     const last = r.char && lastOf(r.char);
@@ -332,31 +339,34 @@ function renderRows(focusLast){
         r.manual ? el("input", { class:"t cname", placeholder:"캐릭터 이름", value: r.char, maxlength: 30 }) : el("span", { class:"cn" }, r.char),
         r.pc ? el("span", { class:"pc" }, r.pc) : null,
         el("button", { type:"button", class:"x", title:"빼기", onclick(){ syncManual(); rows.splice(i, 1); renderRows(); } }, "×")),
-      el("div", { class:"ins" },
-        el("input", { class:"t l mono", inputmode:"numeric", placeholder:"레벨", value: keep[i] ? keep[i].l : (last ? last.level : "") }),
-        el("input", { class:"t p mono", inputmode:"decimal", placeholder:"경험치 %", value: keep[i] ? keep[i].p : "" })),
-      last ? el("div", { class:"hint" }, `지난 입력 ${W.hm(last.at)} · ${last.level}Lv ${last.pct}%`) : null);
+      el("div", { class:"ins" + (needAdena(r.char) ? " two" : "") },
+        el("label", {}, "경험치 %", el("input", { class:"t p mono", inputmode:"decimal", placeholder: last ? String(last.pct) : "예: 45.2318", value: keep[i] ? keep[i].p : "" })),
+        needAdena(r.char) ? el("label", {}, "시작 아데나", el("input", { class:"t ad mono", inputmode:"numeric", placeholder:"예: 1250000", value: keep[i] ? keep[i].a : "" })) : null),
+      last ? el("div", { class:"hint" }, `지난 입력 ${W.hm(last.at)} · ${W.fmtEntry(last)}`) : null);
   }));
   if (!rows.length) box.append(el("p", { class:"muted" }, "컴퓨터 번호를 넣으면 현황판에 등록된 캐릭터가 나와요."));
   if (focusLast) { const ins = box.querySelectorAll(".crow"); const lastRow = ins[ins.length-1]; if (lastRow) (lastRow.querySelector("input.cname") || lastRow.querySelector(".p")).focus(); }
   else { const f = box.querySelector(".crow .p"); if (f && showing("sStart")) f.focus(); }
   tick();
 }
+// 시작 아데나는 그 캐릭터를 처음 맡을 때 한 번만
+function needAdena(c){ const ad = state && state.att && state.att.adena; return !(c && ad && ad[c] && ad[c].start != null); }
 function syncManual(){ rowBox().querySelectorAll(".crow").forEach((el_, i) => { const c = el_.querySelector("input.cname"); if (c && rows[i]) rows[i].char = c.value.trim(); }); }
 function readRows(){
   syncManual();
-  const chars = [], entries = [], bad = [], pcOf = {};
+  const chars = [], entries = [], bad = [], pcOf = {}, adena = {};
   rowBox().querySelectorAll(".crow").forEach((r, i) => {
     const c = rows[i] && rows[i].char; if (!c) return;
     if (!chars.includes(c)) chars.push(c);
     if (rows[i].pc) pcOf[c] = rows[i].pc;
-    const l = r.querySelector(".l").value.trim(), p = r.querySelector(".p").value.trim().replace("%", "");
+    const ad = r.querySelector(".ad"); if (ad && ad.value.replace(/[^\d]/g, "")) adena[c] = ad.value.replace(/[^\d]/g, "");
+    const p = r.querySelector(".p").value.trim().replace("%", "");
     if (p === "") return;
-    const lv = Number(l), pc = Number(p);
-    if (!lv || !isFinite(pc) || pc < 0 || pc > 100) { bad.push(c); return; }
-    entries.push({ char: c, level: lv, pct: pc });
+    const pc = Number(p);
+    if (!isFinite(pc) || pc < 0 || pc > 100) { bad.push(c); return; }
+    entries.push({ char: c, pct: pc });
   });
-  return { chars, entries, bad, pcOf };
+  return { chars, entries, bad, pcOf, adena };
 }
 
 /* ---------- 일 시작 ---------- */
@@ -372,14 +382,16 @@ function startScreen(){
   pcInput.value = ""; pcInput.focus();
 }
 $("#startBtn").onclick = async () => {
-  const { chars, entries, bad, pcOf } = readRows();
+  const { chars, entries, bad, pcOf, adena } = readRows();
   if (!chars.length) return $("#startErr").textContent = "컴퓨터 번호를 넣고 엔터를 눌러 주세요.";
-  if (bad.length) return $("#startErr").textContent = bad.join(", ") + ": 레벨과 경험치 %(0~100)를 확인해 주세요.";
+  if (bad.length) return $("#startErr").textContent = bad.join(", ") + ": 경험치 %(0~100)를 확인해 주세요.";
   const missing = chars.filter(c => !entries.some(e => e.char === c));
-  if (missing.length) return $("#startErr").textContent = missing.join(", ") + ": 레벨과 경험치 %를 입력해 주세요.";
+  if (missing.length) return $("#startErr").textContent = missing.join(", ") + ": 경험치 %를 입력해 주세요.";
   $("#startBtn").disabled = true;
   try {
-    state = await api("in", { pc: [...new Set(Object.values(pcOf))].join(", "), chars, entries, pcOf });
+    const noAd = chars.filter(c => !adena[c]);
+    if (noAd.length) { $("#startErr").textContent = noAd.join(", ") + ": 시작 아데나를 입력해 주세요."; return; }
+    state = await api("in", { pc: [...new Set(Object.values(pcOf))].join(", "), chars, entries, pcOf, adena });
     renderWork();
   } catch(e){ $("#startErr").textContent = failMsg(e); }
   finally { $("#startBtn").disabled = false; }
@@ -405,15 +417,15 @@ function renderWork(){
   renderRows(); renderLog(); tick();
 }
 $("#saveExp").onclick = async () => {
-  const { chars, entries, bad, pcOf } = readRows();
+  const { chars, entries, bad, pcOf, adena } = readRows();
   $("#expErr").textContent = "";
-  if (bad.length) return $("#expErr").textContent = bad.join(", ") + ": 레벨과 경험치 %(0~100)를 확인해 주세요.";
-  if (!entries.length) return $("#expErr").textContent = "레벨과 경험치 %를 입력해 주세요.";
-  const down = entries.filter(e => { const l = lastOf(e.char); return l && W.val(e) < W.val(l); });
-  if (down.length && !confirm(down.map(e => e.char).join(", ") + ": 경험치가 지난번보다 줄었어요. 레벨업했다면 레벨도 올려 주세요.\n그대로 저장할까요?")) return;
+  if (bad.length) return $("#expErr").textContent = bad.join(", ") + ": 경험치 %(0~100)를 확인해 주세요.";
+  if (!entries.length) return $("#expErr").textContent = "경험치 %를 입력해 주세요.";
+  const lvUp = entries.filter(e => { const l = lastOf(e.char); return l && l.pct - e.pct > 50; });
+  if (lvUp.length && !confirm(lvUp.map(e => e.char).join(", ") + ": 경험치가 크게 줄어서 레벨업으로 계산해요. 맞나요?")) return;
   $("#saveExp").disabled = true;
   try {
-    state = await api("exp", { chars, entries, pcOf });
+    state = await api("exp", { chars, entries, pcOf, adena });
     rowsFromAtt(); $("#rowsWork").replaceChildren(); renderRows(); renderLog(); tick();
   } catch(e){ $("#expErr").textContent = failMsg(e); if (e.status === 409) refresh(); }
   finally { $("#saveExp").disabled = false; }
@@ -422,7 +434,7 @@ function renderLog(){
   const a = state.att, prev = {};
   const items = (a.exp || []).slice().sort((x,y) => x.at - y.at).map(e => {
     const d = prev[e.char] != null ? (W.val(e) - prev[e.char]) * 100 : null; prev[e.char] = W.val(e);
-    return el("li", {}, el("span", { class:"t" }, W.hm(e.at)), el("span", {}, e.char), el("span", { class:"mono" }, `${e.level}Lv ${e.pct}%`),
+    return el("li", {}, el("span", { class:"t" }, W.hm(e.at)), el("span", {}, e.char), el("span", { class:"mono" }, W.fmtEntry(e)),
       el("span", { class:"d" }, d != null ? (d >= 0 ? "+" : "") + d.toFixed(2) + "%" : ""));
   }).reverse();
   $("#log").replaceChildren(...items);
@@ -431,15 +443,15 @@ function renderGoals(lateSet){
   const a = state.att, t = Object.fromEntries((state.targets || []).map(x => [x.char, x]));
   const chars = [...new Set([...(a.chars || []), ...(a.exp || []).map(e => e.char)])];
   $("#goals").replaceChildren(...chars.map(c => {
-    const p = W.predict(a, c, now()), tg = t[c], tv = tg ? W.val(tg) : null;
-    const hit = tv != null && p.pred != null ? p.pred >= tv : null;
+    const p = W.predict(a, c, now()), tg = t[c], tv = tg ? tg.gain : null, pg = W.gainOf(p);
+    const hit = tv != null && pg != null ? pg >= tv : null;
     return el("div", { class:"goal" + (lateSet.has(c) ? " over" : "") },
       el("span", { class:"c" }, c + ((a.pcOf || {})[c] ? " · " + a.pcOf[c] : "")),
       el("span", { class:"rate" }, p.rate != null ? W.rateTxt(p.rate) : "1시간 뒤 계산"),
       el("div", { class:"nums" },
-        el("span", { class:"pill" }, "현재 ", el("b", {}, W.fmtExp(p.cur))),
-        tg ? el("span", { class:"pill tg" }, "목표 ", el("b", {}, W.fmtExp(tv))) : null,
-        el("span", { class:"pill " + (hit == null ? "pr" : hit ? "hit" : "miss") }, "예상 ", el("b", {}, W.fmtExp(p.pred)))));
+        el("span", { class:"pill" }, "현재 ", el("b", {}, W.fmtExp(p.cur, p.rel)), " ", el("b", {}, W.pctTxt(W.gainOf(p, "cur")))),
+        tg ? el("span", { class:"pill red" }, "목표 ", el("b", {}, tv + "%")) : null,
+        el("span", { class:"pill " + (hit == null ? "pr" : hit ? "hit" : "miss") }, "예상 ", el("b", {}, W.pctTxt(pg)))));
   }));
 }
 let blinkT = 0;
@@ -471,13 +483,20 @@ $("#outBtn").onclick = () => {
   $("#outMsg").textContent = entries.length
     ? "지금 입력한 경험치도 같이 저장하고 퇴근을 찍어요."
     : "퇴근 전에 마지막 경험치를 입력하면 결과가 정확해져요. 입력 없이 퇴근할까요?";
+  const chars = [...new Set([...(state.att.chars || []), ...rows.map(r => r.char).filter(Boolean)])];
+  $("#outAdena").replaceChildren(...chars.map(c => el("label", {}, c + " 종료 아데나", el("input", { class:"t mono", inputmode:"numeric", "data-ad": c, placeholder:"예: 1480000" }))));
+  $("#outErr").textContent = "";
   $("#outDlg").showModal();
 };
 $("#outDlg").addEventListener("close", async () => {
   if ($("#outDlg").returnValue !== "yes") return;
   const { chars, entries, bad, pcOf } = readRows();
+  const adenaEnd = {};
+  $("#outAdena").querySelectorAll("[data-ad]").forEach(i => { const v = i.value.replace(/[^\d]/g, ""); if (v) adenaEnd[i.dataset.ad] = v; });
+  const miss = [...$("#outAdena").querySelectorAll("[data-ad]")].filter(i => !adenaEnd[i.dataset.ad]).map(i => i.dataset.ad);
+  if (miss.length) { $("#outErr").textContent = miss.join(", ") + ": 종료 아데나를 입력해 주세요."; $("#outDlg").showModal(); return; }
   try {
-    await api("out", { chars, entries: bad.length ? [] : entries, pcOf });
+    await api("out", { chars, entries: bad.length ? [] : entries, pcOf, adenaEnd });
     logout(`${me.name} 님 퇴근 ${W.hm(now())} 기록했어요. 수고하셨습니다!`);
   } catch(e){ $("#expErr").textContent = failMsg(e); }
 });
