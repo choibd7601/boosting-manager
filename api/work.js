@@ -1,0 +1,237 @@
+// 직원 출퇴근 · 경험치 · 급여 API
+// 비밀번호 3가지 (버셀 환경변수)
+//   STAFF_PASSWORD : 직원페이지(/work) 공용 비밀번호 → 출근·퇴근·경험치 입력만
+//   BOARD_PASSWORD : 현황판 비밀번호 (기존) → 근무 현황(예상 경험치) 보기만
+//   ADMIN_PASSWORD : 사장님 전용 (/pay) → 시급·근태·급여·가불·목표 경험치
+// 시간은 모두 서버 시각으로 찍습니다 (각 컴퓨터 시계가 틀려도 상관없음).
+const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
+const TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+const PW = { staff: process.env.STAFF_PASSWORD, board: process.env.BOARD_PASSWORD, admin: process.env.ADMIN_PASSWORD };
+
+const K = {
+  staff: "gobap:staff",          // 기존: 이름·근무조 (현황판과 같이 씀)
+  priv: "gobap:staffpriv",       // 직원코드·시급 (사장님만)
+  open: "gobap:att:open",        // 지금 근무 중: 직원 id → { id, month }
+  att: m => "gobap:att:" + m,    // 근무 기록 (월별)
+  pay: m => "gobap:pay:" + m,    // 보너스·특템·가불 (월별)
+  settle: "gobap:settle",        // 정산 지급 완료
+  targets: "gobap:targets",      // 캐릭터별 목표 경험치
+};
+
+async function redis(cmd) {
+  const r = await fetch(URL_, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${TOKEN}`, "Content-Type": "application/json" },
+    body: JSON.stringify(cmd),
+  });
+  const j = await r.json();
+  if (j.error) throw new Error(j.error);
+  return j.result;
+}
+const parseFlat = flat => { const out = []; for (let i = 1; i < (flat || []).length; i += 2) { try { out.push(JSON.parse(flat[i])); } catch (e) {} } return out; };
+const all = async key => parseFlat(await redis(["HGETALL", key]));
+const one = async (key, field) => { const v = await redis(["HGET", key, field]); return v ? JSON.parse(v) : null; };
+const put = (key, field, obj) => redis(["HSET", key, String(field), JSON.stringify(obj)]);
+const del = (key, field) => redis(["HDEL", key, String(field)]);
+
+async function readBody(req) {
+  if (req.body && typeof req.body === "object") return req.body;
+  if (typeof req.body === "string") return JSON.parse(req.body || "{}");
+  let s = "";
+  for await (const c of req) s += c;
+  return JSON.parse(s || "{}");
+}
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+/* ---------- 한국 시간 ---------- */
+const KST = 9 * 3600e3;
+const ymd = t => new Date(t + KST).toISOString().slice(0, 10);
+const kstHour = t => new Date(t + KST).getUTCHours();
+// 출근 시각 → 주간/야간, 근무일. 04~15시 출근 = 주간, 그 외 = 야간(00~03시 출근은 전날 야간)
+function shiftOf(t) {
+  const h = kstHour(t);
+  if (h >= 4 && h < 16) return { shift: "day", workDate: ymd(t) };
+  return { shift: "night", workDate: h < 4 ? ymd(t - 864e5) : ymd(t) };
+}
+const num = v => { const n = Number(String(v ?? "").replace(/[^\d.-]/g, "")); return isFinite(n) ? n : 0; };
+const clean = s => String(s ?? "").trim().slice(0, 40);
+
+/* ---------- 직원 ---------- */
+async function findByCode(code) {
+  code = String(code || "").trim();
+  if (!code) return null;
+  const priv = await all(K.priv);
+  const p = priv.find(x => x.code === code && x.active !== false);
+  if (!p) return null;
+  const s = await one(K.staff, p.id);
+  if (!s) return null;
+  return { id: p.id, name: s.name, priv: p };
+}
+async function openOf(staffId) {
+  const o = await one(K.open, staffId);
+  if (!o) return null;
+  const a = await one(K.att(o.month), o.id);
+  if (!a || a.out) { await del(K.open, staffId); return null; }
+  return a;
+}
+async function lastChars(staffId) {
+  // 지난 근무에서 쓴 캐릭터 이름 (이번 달 → 지난 달)
+  const now = Date.now();
+  for (const m of [ymd(now).slice(0, 7), ymd(now - 20 * 864e5).slice(0, 7)]) {
+    const list = (await all(K.att(m))).filter(a => a.staffId === staffId && a.chars && a.chars.length).sort((a, b) => b.in - a.in);
+    if (list.length) return list[0].chars;
+  }
+  return [];
+}
+async function staffState(who) {
+  const [att, targets] = await Promise.all([openOf(who.id), all(K.targets)]);
+  if (att) delete att.wage;
+  return { staff: { id: who.id, name: who.name }, att, chars: att ? att.chars : await lastChars(who.id), targets, now: Date.now() };
+}
+function cleanEntries(entries, at) {
+  return (Array.isArray(entries) ? entries : [])
+    .map(e => ({ char: clean(e.char), level: Math.round(num(e.level)), pct: Math.min(100, Math.max(0, num(e.pct))), at }))
+    .filter(e => e.char && e.level > 0);
+}
+
+module.exports = async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const missing = [];
+  if (!URL_ || !TOKEN) missing.push("Redis");
+  if (!PW.staff) missing.push("STAFF_PASSWORD");
+  if (!PW.admin) missing.push("ADMIN_PASSWORD");
+  if (missing.length) return res.status(501).json({ error: "not_configured", missing });
+
+  const h = req.headers;
+  const role = h["x-admin-key"] && h["x-admin-key"] === PW.admin ? "admin"
+    : h["x-work-key"] && h["x-work-key"] === PW.staff ? "staff"
+    : h["x-board-key"] && PW.board && h["x-board-key"] === PW.board ? "board" : "";
+  if (!role) return res.status(401).json({ error: "wrong_password" });
+
+  const op = (req.query && req.query.op) || "";
+  try {
+    const body = req.method === "POST" ? await readBody(req) : {};
+    const now = Date.now();
+
+    /* ===== 근무 현황 (현황판·관리) ===== */
+    if (op === "live") {
+      const [open, targets] = await Promise.all([all(K.open), all(K.targets)]);
+      const atts = (await Promise.all(open.map(o => one(K.att(o.month), o.id)))).filter(a => a && !a.out);
+      // 오늘(지난 14시간) 퇴근한 기록도 결과 비교용으로
+      const months = [...new Set([ymd(now).slice(0, 7), ymd(now - 864e5).slice(0, 7)])];
+      const done = (await Promise.all(months.map(m => all(K.att(m))))).flat().filter(a => a.out && now - a.out < 14 * 3600e3);
+      const strip = a => { const { wage, ...rest } = a; return role === "admin" ? a : rest; };
+      return res.status(200).json({ live: atts.map(strip), done: done.map(strip), targets, now });
+    }
+
+    /* ===== 직원페이지 ===== */
+    if (role === "staff" || (role === "admin" && ["login", "in", "exp", "out"].includes(op))) {
+      if (!["login", "in", "exp", "out"].includes(op)) return res.status(403).json({ error: "forbidden" });
+      const who = await findByCode(body.code);
+      if (!who) return res.status(404).json({ error: "no_staff" });
+
+      if (op === "login") return res.status(200).json(await staffState(who));
+
+      if (op === "in") {
+        let att = await openOf(who.id);
+        if (!att) {
+          const { shift, workDate } = shiftOf(now);
+          const chars = (Array.isArray(body.chars) ? body.chars : []).map(clean).filter(Boolean).slice(0, 12);
+          att = {
+            id: uid(), staffId: who.id, name: who.name, workDate, shift, in: now, out: null,
+            pc: clean(body.pc), wage: num(shift === "day" ? who.priv.wageDay : who.priv.wageNight),
+            chars, exp: cleanEntries(body.entries, now), ext: false, edited: false,
+          };
+          att.chars = [...new Set([...att.chars, ...att.exp.map(e => e.char)])];
+          const month = workDate.slice(0, 7);
+          await Promise.all([put(K.att(month), att.id, att), put(K.open, who.id, { id: att.id, month })]);
+        }
+        return res.status(200).json(await staffState(who));
+      }
+
+      const att = await openOf(who.id);
+      if (!att) return res.status(409).json({ error: "not_working" });
+      const ent = cleanEntries(body.entries, now);
+      att.exp = (att.exp || []).concat(ent);
+      att.chars = [...new Set([...(att.chars || []), ...ent.map(e => e.char)])];
+      if (Array.isArray(body.chars)) att.chars = [...new Set([...body.chars.map(clean).filter(Boolean), ...ent.map(e => e.char)])].slice(0, 12);
+      const month = att.workDate.slice(0, 7);
+      if (op === "out") {
+        att.out = now;
+        await Promise.all([put(K.att(month), att.id, att), del(K.open, who.id)]);
+      } else {
+        await put(K.att(month), att.id, att);
+      }
+      return res.status(200).json(await staffState(who));
+    }
+
+    if (role !== "admin") return res.status(403).json({ error: "forbidden" });
+
+    /* ===== 사장님 (급여·근태) ===== */
+    if (op === "admin") {
+      const month = /^\d{4}-\d{2}$/.test(req.query.month || "") ? req.query.month : ymd(now).slice(0, 7);
+      const [staff, priv, att, pay, settle, targets, open] = await Promise.all([
+        all(K.staff), all(K.priv), all(K.att(month)), all(K.pay(month)), all(K.settle), all(K.targets), all(K.open),
+      ]);
+      return res.status(200).json({ month, staff, priv, att, pay, settle, targets, open, now });
+    }
+    if (op === "priv") {
+      const p = { id: clean(body.id), code: String(body.code || "").replace(/\D/g, "").slice(0, 8), wageDay: num(body.wageDay), wageNight: num(body.wageNight), active: body.active !== false };
+      if (!p.id) return res.status(400).json({ error: "id" });
+      if (p.code) {
+        const dup = (await all(K.priv)).find(x => x.code === p.code && x.id !== p.id);
+        if (dup) return res.status(409).json({ error: "dup_code" });
+      }
+      await put(K.priv, p.id, p);
+      return res.status(200).json({ ok: true, priv: p });
+    }
+    if (op === "staff") {
+      const m = { id: clean(body.id) || uid(), name: clean(body.name).slice(0, 20), shift: ["day", "night", "all"].includes(body.shift) ? body.shift : "day" };
+      if (!m.name) return res.status(400).json({ error: "name" });
+      const prev = await one(K.staff, m.id);
+      await put(K.staff, m.id, { ...(prev || {}), ...m });
+      return res.status(200).json({ ok: true, staff: m });
+    }
+    if (op === "att") {
+      const a = body.att || {};
+      if (!a.id || !a.staffId || !/^\d{4}-\d{2}-\d{2}$/.test(a.workDate || "")) return res.status(400).json({ error: "att" });
+      a.edited = true;
+      const month = a.workDate.slice(0, 7);
+      if (body.prevMonth && body.prevMonth !== month) await del(K.att(body.prevMonth), a.id);
+      await put(K.att(month), a.id, a);
+      const o = await one(K.open, a.staffId);
+      if (!a.out) await put(K.open, a.staffId, { id: a.id, month });
+      else if (o && o.id === a.id) await del(K.open, a.staffId);
+      return res.status(200).json({ ok: true });
+    }
+    if (op === "attdel") {
+      await del(K.att(body.month), body.id);
+      const o = await one(K.open, body.staffId || "");
+      if (o && o.id === body.id) await del(K.open, body.staffId);
+      return res.status(200).json({ ok: true });
+    }
+    if (op === "pay") {
+      const p = body.pay || {};
+      if (!p.staffId || !/^\d{4}-\d{2}-\d{2}$/.test(p.date || "") || !["bonus", "item", "advance"].includes(p.type)) return res.status(400).json({ error: "pay" });
+      p.id = p.id || uid(); p.amount = num(p.amount); p.memo = String(p.memo || "").slice(0, 100);
+      await put(K.pay(p.date.slice(0, 7)), p.id, p);
+      return res.status(200).json({ ok: true, pay: p });
+    }
+    if (op === "paydel") { await del(K.pay(body.month), body.id); return res.status(200).json({ ok: true }); }
+    if (op === "settle") {
+      const s = { key: clean(body.key), paid: !!body.paid, total: num(body.total), at: now };
+      if (!s.key) return res.status(400).json({ error: "key" });
+      if (s.paid) await put(K.settle, s.key, s); else await del(K.settle, s.key);
+      return res.status(200).json({ ok: true });
+    }
+    if (op === "target") {
+      const t = { char: clean(body.char), level: Math.round(num(body.level)), pct: Math.min(100, Math.max(0, num(body.pct))) };
+      if (!t.char) return res.status(400).json({ error: "char" });
+      if (!t.level) await del(K.targets, t.char); else await put(K.targets, t.char, t);
+      return res.status(200).json({ ok: true });
+    }
+    return res.status(400).json({ error: "op" });
+  } catch (e) {
+    return res.status(500).json({ error: "storage", detail: String(e.message || e) });
+  }
+};

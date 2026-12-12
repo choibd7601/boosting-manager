@@ -151,6 +151,17 @@ dialog.wide{width:min(720px,calc(100vw - 32px))}
 .who{font-size:10px;font-weight:700;border-radius:4px;padding:0 4px;flex:none;margin-top:2px;background:var(--panel2);border:1px solid var(--accent);color:var(--accent);max-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .who.gone{border-color:var(--muted);color:var(--muted)}
 .card.flash{box-shadow:0 0 0 3px var(--accent)}
+/* 근무 현황 (직원페이지 출근 기록 · 예상 경험치) */
+.workstrip{display:flex;flex-wrap:wrap;gap:8px;padding:8px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+.workstrip .ttl{font-weight:700;color:var(--muted);font-size:12px;align-self:center}
+.wk{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;border:1px solid var(--line);border-radius:10px;padding:5px 9px;background:var(--bg);font-size:12px}
+.wk .n{font-weight:700;font-size:13px}
+.wk .s{border-radius:6px;padding:0 5px;font-weight:700}
+.wk .s.day{background:var(--day);color:#2a1a00} .wk .s.night{background:var(--night);color:#0c0f2a}
+.wk .c b{font-family:var(--mono);font-weight:600}
+.wk .p{color:var(--accent)} .wk .hit{color:var(--ok)} .wk .miss{color:var(--bad)} .wk .tg{color:var(--day)}
+.wk.over{border-color:var(--bad);animation:wkblink 1s steps(1) infinite}
+@keyframes wkblink{50%{background:#3a1212}}
 /* 직원 관리 */
 .staff-list{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:50vh;overflow:auto}
 .staff-list li{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
@@ -277,6 +288,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
   <input class="search" id="q" type="search" placeholder="이름·캐릭 검색">
   <select class="pick" id="pageSel" aria-label="화면 선택"></select>
   <button class="btn" id="openStaff">직원 관리</button>
+  <a class="btn" href="/pay" style="text-decoration:none">근태·급여</a>
   <button class="btn" id="openNotes">게시판<span class="badge" id="badge"></span></button>
   <button class="btn" id="openImport">일괄 입력</button>
   <button class="btn primary" id="addCustomer">+ 고객 추가</button>
@@ -284,6 +296,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 </header>
 
 <button class="pinbar hidden" id="pinbar" type="button"></button>
+<div class="workstrip hidden" id="workStrip" aria-label="근무 현황"></div>
 
 <div class="sub">
   <nav class="pages" id="pages" aria-label="육성종류"></nav>
@@ -406,6 +419,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
   </form>
 </dialog>
 
+<script src="/work/calc.js"></script>
 <script>
 "use strict";
 const LS_DATA = "gobap-board-v1", LS_KEY = "gobap-board-key", LS_SHIFT = "gobap-shift", LS_VIEW = "gobap-view", LS_NOTES = "gobap-notes-v1", LS_STAFF = "gobap-staff-v1";
@@ -1205,6 +1219,36 @@ function goToCustomer(c){
   const elc = document.querySelector(`[data-id="${c.id}"]`);
   if (elc) { elc.scrollIntoView({ block:"nearest" }); elc.classList.add("flash"); setTimeout(() => elc.classList.remove("flash"), 1600); }
 }
+
+
+/* ---------- 근무 현황: 직원페이지 출근 기록 + 예상 경험치 (퇴근할 때까지) ---------- */
+async function loadWork(){
+  const box = $("#workStrip");
+  if (mode !== "server" || !window.Work) return box.classList.add("hidden");
+  let j;
+  try {
+    const r = await fetch("/api/work?op=live", { headers: { "x-board-key": key } });
+    if (!r.ok) return box.classList.add("hidden");
+    j = await r.json();
+  } catch(e) { return; }
+  const W = window.Work, now = j.now || Date.now(), tg = Object.fromEntries((j.targets || []).map(t => [t.char, t]));
+  const cards = (j.live || []).sort((a,b) => a.in - b.in).map(a => {
+    const chars = [...new Set([...(a.chars || []), ...(a.exp || []).map(e => e.char)])];
+    const over = W.overdue(a, now) >= W.EXP_EVERY;
+    return el("div", { class: "wk" + (over ? " over" : ""), title: over ? "경험치 입력이 1시간 넘게 없어요" : "" },
+      el("span", { class:"n" }, a.name), el("span", { class:"s " + a.shift }, W.SHIFTS[a.shift].name + " " + W.hm(a.in)),
+      chars.length ? chars.map(c => {
+        const p = W.predict(a, c, now), t = tg[c], tv = t ? W.val(t) : null;
+        const cls = tv != null && p.pred != null ? (p.pred >= tv ? "hit" : "miss") : "p";
+        return el("span", { class:"c" }, c + " ", el("b", {}, W.fmtExp(p.cur)), " → ", el("b", { class: cls }, "예상 " + W.fmtExp(p.pred)),
+          t ? el("span", { class:"tg" }, " / 목표 " + W.fmtExp(tv)) : null);
+      }) : el("span", { class:"c", style:"color:var(--muted)" }, "캐릭터 입력 전"));
+  });
+  box.replaceChildren(el("span", { class:"ttl" }, "근무 중"), ...(cards.length ? cards : [el("span", { class:"c", style:"color:var(--muted);font-size:12px;align-self:center" }, "지금 출근한 직원이 없어요")]));
+  box.classList.remove("hidden");
+}
+setTimeout(loadWork, 1500);
+setInterval(loadWork, 60000);
 
 load();
 </script>
