@@ -71,6 +71,12 @@
     return Math.max(0, Math.floor((now - lastAt) / M));
   }
 
+  // 캐릭터 하나의 마지막 입력 후 지난 분 (입력이 없으면 출근부터)
+  function lateOf(a, char, now) {
+    const ts = (a.exp || []).filter(e => e.char === char).map(e => e.at);
+    return Math.max(0, Math.floor((now - (ts.length ? Math.max(...ts) : a.in)) / M));
+  }
+
   /* ---------- 표시 ---------- */
   const hm = t => t ? new Date(t + KST).toISOString().slice(11, 16) : "--:--";
   const mdhm = t => t ? new Date(t + KST).toISOString().slice(5, 16).replace("-", ".").replace("T", " ") : "-";
@@ -78,5 +84,5 @@
   const rateTxt = r => r == null ? "" : "시간당 " + (r >= 0 ? "+" : "") + (r * 100).toFixed(2) + "%";
   const won = n => (Number(n) || 0).toLocaleString("ko-KR") + "원";
 
-  g.Work = { SHIFTS, LUNCH, EXP_EVERY, schedule, minutes, late, early, daily, period, val, fmtExp, predict, overdue, hm, mdhm, dur, won, rateTxt };
+  g.Work = { SHIFTS, LUNCH, EXP_EVERY, schedule, minutes, late, early, daily, period, val, fmtExp, predict, overdue, lateOf, hm, mdhm, dur, won, rateTxt };
 })(window);

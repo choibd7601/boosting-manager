@@ -57,6 +57,15 @@ const num = v => { const n = Number(String(v ?? "").replace(/[^\d.-]/g, "")); re
 const clean = s => String(s ?? "").trim().slice(0, 40);
 
 /* ---------- 직원 ---------- */
+async function findWho(body) {
+  if (body.staffId) {
+    const id = clean(body.staffId);
+    const [s, p] = await Promise.all([one(K.staff, id), one(K.priv, id)]);
+    if (!s || (p && p.active === false)) return null;
+    return { id, name: s.name, priv: p || { id, wageDay: 0, wageNight: 0 } };
+  }
+  return findByCode(body.code);
+}
 async function findByCode(code) {
   code = String(code || "").trim();
   if (!code) return null;
@@ -87,6 +96,11 @@ async function staffState(who) {
   const [att, targets] = await Promise.all([openOf(who.id), all(K.targets)]);
   if (att) delete att.wage;
   return { staff: { id: who.id, name: who.name }, att, chars: att ? att.chars : await lastChars(who.id), targets, now: Date.now() };
+}
+function cleanPcOf(o) {
+  const out = {};
+  if (o && typeof o === "object") for (const k of Object.keys(o).slice(0, 12)) out[clean(k)] = clean(o[k]).slice(0, 12);
+  return out;
 }
 function cleanEntries(entries, at) {
   return (Array.isArray(entries) ? entries : [])
@@ -125,9 +139,21 @@ module.exports = async (req, res) => {
     }
 
     /* ===== 직원페이지 ===== */
+    // 직원 이름 목록 (시급 없이) + 지금 근무 중인지
+    if (op === "roster" && (role === "staff" || role === "admin")) {
+      const [staff, priv, open] = await Promise.all([all(K.staff), all(K.priv), redis(["HGETALL", K.open])]);
+      const off = new Set(priv.filter(p => p.active === false).map(p => p.id));
+      const working = new Set((open || []).filter((_, i) => i % 2 === 0));
+      return res.status(200).json({ staff: staff.filter(m => !off.has(m.id)).map(m => ({ id: m.id, name: m.name, shift: m.shift, working: working.has(m.id) })), now });
+    }
+    // 현황판 고객의 컴퓨터 번호 → 캐릭터 이름 (결제·연락처 등은 보내지 않음)
+    if (op === "pcs" && (role === "staff" || role === "admin")) {
+      const list = await all("gobap:board");
+      return res.status(200).json({ pcs: list.filter(c => c && c.no && c.char).map(c => ({ no: c.no, section: c.section === "normal" ? "normal" : "ats", char: c.char, server: c.server || "" })), now });
+    }
     if (role === "staff" || (role === "admin" && ["login", "in", "exp", "out"].includes(op))) {
       if (!["login", "in", "exp", "out"].includes(op)) return res.status(403).json({ error: "forbidden" });
-      const who = await findByCode(body.code);
+      const who = await findWho(body);
       if (!who) return res.status(404).json({ error: "no_staff" });
 
       if (op === "login") return res.status(200).json(await staffState(who));
@@ -140,7 +166,7 @@ module.exports = async (req, res) => {
           att = {
             id: uid(), staffId: who.id, name: who.name, workDate, shift, in: now, out: null,
             pc: clean(body.pc), wage: num(shift === "day" ? who.priv.wageDay : who.priv.wageNight),
-            chars, exp: cleanEntries(body.entries, now), ext: false, edited: false,
+            chars, exp: cleanEntries(body.entries, now), ext: false, edited: false, pcOf: cleanPcOf(body.pcOf),
           };
           att.chars = [...new Set([...att.chars, ...att.exp.map(e => e.char)])];
           const month = workDate.slice(0, 7);
@@ -154,6 +180,7 @@ module.exports = async (req, res) => {
       const ent = cleanEntries(body.entries, now);
       att.exp = (att.exp || []).concat(ent);
       att.chars = [...new Set([...(att.chars || []), ...ent.map(e => e.char)])];
+      if (body.pcOf) att.pcOf = { ...(att.pcOf || {}), ...cleanPcOf(body.pcOf) };
       if (Array.isArray(body.chars)) att.chars = [...new Set([...body.chars.map(clean).filter(Boolean), ...ent.map(e => e.char)])].slice(0, 12);
       const month = att.workDate.slice(0, 7);
       if (op === "out") {

@@ -83,6 +83,29 @@ body.over::after{content:"";position:fixed;inset:0;border:6px solid var(--bad);p
 .sidebtns{display:flex;gap:6px}
 dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:16px;max-width:420px;width:calc(100% - 24px)}
 dialog::backdrop{background:#0008}
+
+/* 이름 고르기 */
+.names{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.names button{border:1px solid var(--line);background:var(--panel2);border-radius:14px;padding:16px 10px;font-size:20px;font-weight:700;text-align:center}
+.names button small{display:block;font-size:12px;font-weight:500;color:var(--muted);margin-top:2px}
+.names button.on{border-color:var(--ok)} .names button.on small{color:var(--ok)}
+/* 컴퓨터 번호 + 캐릭터 줄 */
+.pcin{display:flex;gap:6px;margin-bottom:10px}
+.pcin button{white-space:nowrap;flex:none}
+.pcin input{flex:1;font-size:22px;font-family:var(--mono);text-align:center}
+.crow{border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-bottom:8px;background:var(--bg)}
+.crow .top{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.crow .cn{font-weight:700;font-size:17px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crow .pc{font-family:var(--mono);font-size:12px;border-radius:7px;padding:1px 7px;background:var(--panel2);color:var(--muted)}
+.crow .x{border:0;background:transparent;color:var(--muted);font-size:18px}
+.crow .ins{display:grid;grid-template-columns:80px 1fr;gap:6px}
+.crow .ins input{font-size:18px}
+.crow .hint{font-size:12px;color:var(--muted);margin-top:4px}
+.crow.over{animation:blink 1s steps(1) infinite;border-color:var(--bad)}
+.crow.over .cn{color:var(--bad)}
+.goal.over{border-color:var(--bad)}
+.goal.over .c{animation:txt 0.8s steps(1) infinite}
+@keyframes txt{0%{color:var(--bad)}50%{color:#fff;background:var(--bad)}}
 </style>
 </head>
 <body>
@@ -99,24 +122,16 @@ dialog::backdrop{background:#0008}
   </form>
 </section>
 
-<!-- 2. 직원코드 -->
-<section class="wrap hidden" id="sCode">
+<!-- 2. 이름 고르기 -->
+<section class="wrap hidden" id="sNames">
   <div class="bar">
     <div class="brand grow">고밥<span>육성관리</span> 출퇴근</div>
     <span class="clock" id="clock1"></span>
   </div>
-  <div class="card" id="codeCard">
-    <h1>직원코드 (전화번호 뒷자리)</h1>
-    <div class="codebox" id="codeBox"></div>
-    <div class="pad" id="pad"></div>
-    <p class="err" id="codeErr"></p>
-  </div>
-  <div class="card hidden" id="whoCard">
-    <p class="muted" style="text-align:center;margin:0">이 직원이 맞나요?</p>
-    <div class="who" id="whoName"></div>
-    <p class="muted" style="text-align:center;margin:0 0 12px" id="whoShift"></p>
-    <button class="btn go big" id="inBtn">출근</button>
-    <button class="btn ghost" style="width:100%;margin-top:8px" id="notMe">아니에요, 다시 입력</button>
+  <div class="card">
+    <h1>내 이름을 누르세요</h1>
+    <div class="names" id="names"></div>
+    <p class="err" id="nameErr"></p>
   </div>
   <div class="card">
     <h2>창 위치</h2>
@@ -127,7 +142,29 @@ dialog::backdrop{background:#0008}
   </div>
 </section>
 
-<!-- 3. 근무 중 -->
+<!-- 3. 일 시작: 컴퓨터 번호 → 캐릭터 → 첫 경험치 -->
+<section class="wrap hidden" id="sStart">
+  <div class="bar">
+    <button class="btn sm ghost" id="back">← 이름 다시 고르기</button>
+    <span class="grow"></span>
+    <span class="clock" id="clock3"></span>
+  </div>
+  <div class="card">
+    <div class="who" id="sName"></div>
+    <p class="muted" style="text-align:center;margin:0 0 12px" id="sShift"></p>
+    <h2>컴퓨터 번호를 넣고 엔터</h2>
+    <form class="pcin" data-pc>
+      <input class="t" inputmode="numeric" placeholder="예: 12" maxlength="4">
+      <button class="btn primary">추가</button>
+    </form>
+    <div id="rowsStart"></div>
+    <button class="btn ghost sm" data-manual>+ 캐릭터 직접 추가</button>
+    <p class="err" id="startErr"></p>
+    <button class="btn go big" id="startBtn">경험치 입력하고 일 시작</button>
+  </div>
+</section>
+
+<!-- 4. 근무 중 -->
 <section class="hidden" id="sWork">
   <div class="head">
     <div class="row">
@@ -137,7 +174,7 @@ dialog::backdrop{background:#0008}
       <span class="clock" id="clock2"></span>
     </div>
     <div class="row muted" style="font-size:13px;margin-top:2px">
-      <span>출근 <b class="mono" id="wIn"></b></span> ·
+      <span>시작 <b class="mono" id="wIn"></b></span> ·
       <span>근무 <b class="mono" id="wDur"></b></span> ·
       <span>퇴근 예정 <b class="mono" id="wEnd"></b></span>
     </div>
@@ -146,8 +183,12 @@ dialog::backdrop{background:#0008}
   <div class="wrap">
     <div class="card" id="expCard">
       <h2>경험치 입력 (1시간마다)</h2>
-      <div class="exphead"><span>캐릭터 이름</span><span>레벨</span><span>경험치 %</span><span></span></div>
-      <div id="rows"></div>
+      <div id="rowsWork"></div>
+      <form class="pcin" data-pc>
+        <input class="t" inputmode="numeric" placeholder="컴퓨터 추가 (번호)" maxlength="4" style="font-size:16px">
+        <button class="btn sm">추가</button>
+      </form>
+      <button class="btn ghost sm" data-manual>+ 캐릭터 직접 추가</button>
       <p class="next" id="next"></p>
       <p class="err" id="expErr"></p>
       <button class="btn primary big" id="saveExp">경험치 저장</button>
@@ -158,7 +199,7 @@ dialog::backdrop{background:#0008}
     </div>
     <button class="btn out big" id="outBtn">퇴근</button>
     <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
-      <button class="btn ghost sm" id="leave">다른 직원 화면으로 (퇴근 아님)</button>
+      <button class="btn ghost sm" id="leave">이름 화면으로 (퇴근 아님)</button>
       <span style="flex:1"></span>
       <button class="btn sm" data-side="left">◀ 왼쪽</button>
       <button class="btn sm" data-side="right">오른쪽 ▶</button>
@@ -170,7 +211,6 @@ dialog::backdrop{background:#0008}
   <form method="dialog">
     <h1>퇴근할까요?</h1>
     <p class="muted" id="outMsg"></p>
-    <p class="err" id="outErr"></p>
     <div style="display:flex;gap:8px;justify-content:flex-end">
       <button class="btn" value="no">취소</button>
       <button class="btn out" value="yes">퇴근</button>
@@ -184,34 +224,40 @@ dialog::backdrop{background:#0008}
 const W = window.Work;
 const $ = s => document.querySelector(s);
 const ls = { get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }, set(k,v){ try{ v == null ? localStorage.removeItem(k) : localStorage.setItem(k,v); }catch(e){} } };
-const LS_PW = "gobap-work-pw", LS_CODE = "gobap-work-code", LS_PC = "gobap-work-pc", LS_SIDE = "gobap-work-side";
+const LS_PW = "gobap-work-pw", LS_ME = "gobap-work-me", LS_PC = "gobap-work-pc", LS_SIDE = "gobap-work-side";
 const qs = new URLSearchParams(location.search);
 if (qs.get("pc")) ls.set(LS_PC, qs.get("pc"));
-const PC = ls.get(LS_PC) || "";
-let state = null;      // 서버에서 받은 { staff, att, chars, targets, now }
-let skew = 0;          // 서버 시각 - 이 컴퓨터 시각
-let code = "";
+let skew = 0;
 const now = () => Date.now() + skew;
+let roster = [];       // [{ id, name, shift, working }]
+let pcs = [];          // 현황판 고객: [{ no, section, char, server }]
+let me = null;         // { id, name }
+let state = null;      // { staff, att, chars, targets }
+let rows = [];         // 입력 줄: [{ char, pc, manual }]
 
 function el(tag, attrs, ...kids){
   const n = document.createElement(tag);
   for (const k in (attrs||{})) { const v = attrs[k]; if (v == null || v === false) continue;
-    if (k === "class") n.className = v; else if (k.startsWith("on")) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v === true ? "" : v); }
+    if (k === "class") n.className = v; else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (k === "value") n.value = v; else n.setAttribute(k, v === true ? "" : v); }
   for (const c of kids.flat()) if (c != null && c !== false) n.append(c.nodeType ? c : String(c));
   return n;
 }
-function show(id){ for (const s of ["sPw","sCode","sWork"]) $("#"+s).classList.toggle("hidden", s !== id); }
+const SCREENS = ["sPw","sNames","sStart","sWork"];
+function show(id){ for (const s of SCREENS) $("#"+s).classList.toggle("hidden", s !== id); if (id !== "sWork") { document.body.classList.remove("over"); clearInterval(blinkT); document.title = "고밥 출퇴근"; } }
+const showing = id => !$("#"+id).classList.contains("hidden");
 
 async function api(op, body){
   const r = await fetch("/api/work?op=" + op, { method:"POST", headers:{ "Content-Type":"application/json", "x-work-key": ls.get(LS_PW) || "" }, body: JSON.stringify(body || {}) });
   let j = {}; try { j = await r.json(); } catch(_) {}
+  if (r.status === 401) { ls.set(LS_PW, null); show("sPw"); $("#pwErr").textContent = "비밀번호가 맞지 않아요."; }
   if (!r.ok) throw Object.assign(new Error(j.error || ("http " + r.status)), { status: r.status, j });
   if (j.now) skew = j.now - Date.now();
   return j;
 }
 function failMsg(e){
-  if (e.status === 401) return "비밀번호가 바뀌었어요. 다시 넣어 주세요.";
-  if (e.status === 404) return "등록되지 않은 직원코드예요.";
+  if (e.status === 401) return "비밀번호를 다시 넣어 주세요.";
+  if (e.status === 404) return "등록되지 않은 직원이에요. 사장님께 말씀해 주세요.";
   if (e.status === 501) return "서버 설정이 아직 안 됐어요 (" + ((e.j && e.j.missing) || []).join(", ") + ")";
   return "저장하지 못했어요. 인터넷 연결을 확인해 주세요.";
 }
@@ -220,109 +266,151 @@ function failMsg(e){
 $("#pwForm").addEventListener("submit", async ev => {
   ev.preventDefault();
   ls.set(LS_PW, ev.target.pw.value);
-  try { await api("login", { code: "-" }); }
-  catch(e){ if (e.status === 401 || e.status === 501) { $("#pwErr").textContent = e.status === 401 ? "비밀번호가 맞지 않아요." : failMsg(e); return; } }
-  start();
+  $("#pwErr").textContent = "";
+  try { await loadRoster(); show("sNames"); } catch(e){ if (e.status !== 401) $("#pwErr").textContent = failMsg(e); }
 });
 
-/* ---------- 직원코드 ---------- */
-const keys = ["1","2","3","4","5","6","7","8","9","지움","0","확인"];
-$("#pad").append(...keys.map(k => el("button", { type:"button", onclick(){ press(k); }, style: k === "확인" ? "background:var(--accent);color:#04121f;font-family:var(--f);font-size:20px" : (k === "지움" ? "font-family:var(--f);font-size:18px" : null) }, k)));
-function press(k){
-  if (k === "지움") code = code.slice(0, -1);
-  else if (k === "확인") return lookup();
-  else if (code.length < 8) code += k;
-  $("#codeBox").textContent = "•".repeat(code.length);
-  $("#codeErr").textContent = "";
+/* ---------- 이름 고르기 ---------- */
+async function loadRoster(){
+  const [r, p] = await Promise.all([api("roster"), api("pcs").catch(() => ({ pcs: [] }))]);
+  roster = r.staff || []; pcs = p.pcs || [];
+  renderNames();
 }
-document.addEventListener("keydown", e => {
-  if ($("#sCode").classList.contains("hidden") || !$("#whoCard").classList.contains("hidden")) return;
-  if (/^\d$/.test(e.key)) press(e.key); else if (e.key === "Backspace") press("지움"); else if (e.key === "Enter") press("확인");
-});
-async function lookup(){
-  if (!code) return;
+function renderNames(){
+  const list = roster.slice().sort((a,b) => (b.working - a.working) || a.name.localeCompare(b.name, "ko"));
+  $("#names").replaceChildren(...list.map(m => el("button", { class: m.working ? "on" : "", onclick: () => pick(m) }, m.name,
+    el("small", {}, m.working ? "근무 중" : ({ day:"주간", night:"야간", all:"주간·야간" }[m.shift] || "")))));
+  if (!list.length) $("#names").append(el("p", { class:"muted" }, "등록된 직원이 없어요."));
+}
+async function pick(m){
+  $("#nameErr").textContent = "";
   try {
-    state = await api("login", { code });
-    if (state.att) { ls.set(LS_CODE, code); return renderWork(); }
-    $("#whoName").textContent = state.staff.name + " 님";
-    const h = new Date(now() + 9*3600e3).getUTCHours();
-    $("#whoShift").textContent = (h >= 4 && h < 16) ? "주간 근무 07:00 ~ 18:30" : "야간 근무 19:00 ~ 다음날 06:30";
-    $("#codeCard").classList.add("hidden"); $("#whoCard").classList.remove("hidden");
-  } catch(e){ $("#codeErr").textContent = failMsg(e); if (e.status === 401) { ls.set(LS_PW, null); start(); } }
+    state = await api("login", { staffId: m.id });
+    me = state.staff; ls.set(LS_ME, me.id);
+    if (state.att) return renderWork();
+    startScreen();
+  } catch(e){ $("#nameErr").textContent = failMsg(e); }
 }
-$("#notMe").onclick = resetCode;
-function resetCode(){
-  code = ""; state = null; ls.set(LS_CODE, null);
-  $("#codeBox").textContent = ""; $("#codeErr").textContent = "";
-  $("#codeCard").classList.remove("hidden"); $("#whoCard").classList.add("hidden");
-  document.body.classList.remove("over"); document.title = "고밥 출퇴근";
-  show("sCode");
+function backToNames(){
+  me = null; state = null; ls.set(LS_ME, null);
+  show("sNames"); loadRoster().catch(() => {});
 }
-$("#inBtn").onclick = async () => {
-  $("#inBtn").disabled = true;
-  try { state = await api("in", { code, pc: PC }); ls.set(LS_CODE, code); renderWork(); }
-  catch(e){ $("#codeErr").textContent = failMsg(e); $("#whoCard").classList.add("hidden"); $("#codeCard").classList.remove("hidden"); }
-  finally { $("#inBtn").disabled = false; }
+$("#back").onclick = backToNames;
+$("#leave").onclick = backToNames;
+
+/* ---------- 컴퓨터 번호 → 캐릭터 ---------- */
+const splitChars = s => String(s || "").split(/[,/·\n]+/).map(x => x.trim()).filter(Boolean);
+function addPc(no, errBox){
+  no = String(no).replace(/\D/g, "");
+  if (!no) return;
+  const hit = pcs.filter(c => String(c.no) === no);
+  if (!hit.length) { errBox.textContent = `${no}번 컴퓨터에 등록된 캐릭터가 없어요. 현황판 고객 정보에 캐릭터 이름을 넣거나 '직접 추가'를 눌러 주세요.`; return; }
+  const multi = new Set(hit.map(c => c.section)).size > 1;
+  for (const c of hit) for (const ch of splitChars(c.char)) {
+    if (rows.some(r => r.char === ch)) continue;
+    rows.push({ char: ch, pc: (multi ? (c.section === "normal" ? "일반 " : "ATS ") : "") + no + "번" });
+  }
+  errBox.textContent = "";
+  ls.set(LS_PC, no);
+  renderRows();
+}
+document.querySelectorAll("form[data-pc]").forEach(f => f.addEventListener("submit", async e => {
+  e.preventDefault();
+  const inp = f.querySelector("input"), errBox = showing("sStart") ? $("#startErr") : $("#expErr");
+  if (!pcs.length) { try { pcs = (await api("pcs")).pcs || []; } catch(_) {} }
+  addPc(inp.value, errBox); inp.value = ""; inp.focus();
+}));
+document.querySelectorAll("[data-manual]").forEach(b => b.onclick = () => { rows.push({ char: "", pc: "", manual: true }); renderRows(true); });
+
+function rowBox(){ return showing("sStart") ? $("#rowsStart") : $("#rowsWork"); }
+function lastOf(c){ const l = ((state && state.att && state.att.exp) || []).filter(e => e.char === c); return l[l.length-1]; }
+function renderRows(focusLast){
+  const box = rowBox();
+  // 입력해 둔 값은 유지
+  const keep = {};
+  box.querySelectorAll(".crow").forEach((r, i) => { keep[i] = { l: r.querySelector(".l").value, p: r.querySelector(".p").value, c: r.querySelector("input.cname") ? r.querySelector("input.cname").value : null }; });
+  box.replaceChildren(...rows.map((r, i) => {
+    if (keep[i] && keep[i].c != null) r.char = keep[i].c.trim();
+    const last = r.char && lastOf(r.char);
+    return el("div", { class:"crow", "data-char": r.char },
+      el("div", { class:"top" },
+        r.manual ? el("input", { class:"t cname", placeholder:"캐릭터 이름", value: r.char, maxlength: 30 }) : el("span", { class:"cn" }, r.char),
+        r.pc ? el("span", { class:"pc" }, r.pc) : null,
+        el("button", { type:"button", class:"x", title:"빼기", onclick(){ syncManual(); rows.splice(i, 1); renderRows(); } }, "×")),
+      el("div", { class:"ins" },
+        el("input", { class:"t l mono", inputmode:"numeric", placeholder:"레벨", value: keep[i] ? keep[i].l : (last ? last.level : "") }),
+        el("input", { class:"t p mono", inputmode:"decimal", placeholder:"경험치 %", value: keep[i] ? keep[i].p : "" })),
+      last ? el("div", { class:"hint" }, `지난 입력 ${W.hm(last.at)} · ${last.level}Lv ${last.pct}%`) : null);
+  }));
+  if (!rows.length) box.append(el("p", { class:"muted" }, "컴퓨터 번호를 넣으면 현황판에 등록된 캐릭터가 나와요."));
+  if (focusLast) { const ins = box.querySelectorAll(".crow"); const lastRow = ins[ins.length-1]; if (lastRow) (lastRow.querySelector("input.cname") || lastRow.querySelector(".p")).focus(); }
+  else { const f = box.querySelector(".crow .p"); if (f && showing("sStart")) f.focus(); }
+  tick();
+}
+function syncManual(){ rowBox().querySelectorAll(".crow").forEach((el_, i) => { const c = el_.querySelector("input.cname"); if (c && rows[i]) rows[i].char = c.value.trim(); }); }
+function readRows(){
+  syncManual();
+  const chars = [], entries = [], bad = [], pcOf = {};
+  rowBox().querySelectorAll(".crow").forEach((r, i) => {
+    const c = rows[i] && rows[i].char; if (!c) return;
+    if (!chars.includes(c)) chars.push(c);
+    if (rows[i].pc) pcOf[c] = rows[i].pc;
+    const l = r.querySelector(".l").value.trim(), p = r.querySelector(".p").value.trim().replace("%", "");
+    if (p === "") return;
+    const lv = Number(l), pc = Number(p);
+    if (!lv || !isFinite(pc) || pc < 0 || pc > 100) { bad.push(c); return; }
+    entries.push({ char: c, level: lv, pct: pc });
+  });
+  return { chars, entries, bad, pcOf };
+}
+
+/* ---------- 일 시작 ---------- */
+function startScreen(){
+  show("sStart");
+  $("#sName").textContent = me.name + " 님";
+  const h = new Date(now() + 9*3600e3).getUTCHours();
+  $("#sShift").textContent = (h >= 4 && h < 16) ? "주간 근무 07:00 ~ 18:30" : "야간 근무 19:00 ~ 다음날 06:30";
+  $("#startErr").textContent = "";
+  rows = [];
+  renderRows();
+  const pcInput = $("#sStart form[data-pc] input");
+  pcInput.value = ""; pcInput.focus();
+}
+$("#startBtn").onclick = async () => {
+  const { chars, entries, bad, pcOf } = readRows();
+  if (!chars.length) return $("#startErr").textContent = "컴퓨터 번호를 넣고 엔터를 눌러 주세요.";
+  if (bad.length) return $("#startErr").textContent = bad.join(", ") + ": 레벨과 경험치 %(0~100)를 확인해 주세요.";
+  const missing = chars.filter(c => !entries.some(e => e.char === c));
+  if (missing.length) return $("#startErr").textContent = missing.join(", ") + ": 레벨과 경험치 %를 입력해 주세요.";
+  $("#startBtn").disabled = true;
+  try {
+    state = await api("in", { staffId: me.id, pc: [...new Set(Object.values(pcOf))].join(", "), chars, entries, pcOf });
+    renderWork();
+  } catch(e){ $("#startErr").textContent = failMsg(e); }
+  finally { $("#startBtn").disabled = false; }
 };
 
 /* ---------- 근무 화면 ---------- */
-let rowChars = [];   // 입력칸에 보이는 캐릭터 이름들
+function rowsFromAtt(){
+  const a = state.att, pcOf = a.pcOf || {};
+  const names = [...new Set([...(a.chars || []), ...(a.exp || []).map(e => e.char)])];
+  rows = names.map(c => ({ char: c, pc: pcOf[c] || "" }));
+}
 function renderWork(){
   const a = state.att;
-  if (!a) return resetCode();
+  if (!a) return startScreen();
   show("sWork");
   $("#wName").textContent = state.staff.name;
   const t = $("#wShift"); t.textContent = W.SHIFTS[a.shift].name; t.className = "tag " + a.shift;
   $("#wIn").textContent = W.hm(a.in);
   $("#wEnd").textContent = W.hm(W.schedule(a).end);
-  const names = (a.chars && a.chars.length ? a.chars : state.chars || []);
-  rowChars = names.slice();
-  buildRows();
-  renderLog(); tick();
-}
-function lastOf(c){ const l = (state.att.exp || []).filter(e => e.char === c); return l[l.length-1]; }
-function buildRows(){
-  const box = $("#rows");
-  const keep = {}; box.querySelectorAll(".exprow").forEach(r => { const n = r.querySelector(".c").value.trim(); if (n) keep[n] = r.querySelector(".p").value; });
-  box.replaceChildren();
-  const list = rowChars.concat([""]);
-  list.forEach((c, i) => {
-    const last = c && lastOf(c);
-    const row = el("div", { class:"exprow" },
-      el("input", { class:"t c", placeholder: i === list.length-1 ? "+ 캐릭터 추가" : "캐릭터", value: c, maxlength: 30, oninput: onName }),
-      el("input", { class:"t l mono", inputmode:"numeric", placeholder:"Lv", value: last ? last.level : "" }),
-      el("input", { class:"t p mono", inputmode:"decimal", placeholder: last ? last.pct + "" : "%", value: (c && keep[c]) || "" }),
-      c ? el("button", { type:"button", class:"x", title:"이 캐릭터 빼기", onclick(){ rowChars = rowChars.filter(x => x !== c); buildRows(); } }, "×") : el("span"));
-    box.append(row);
-  });
-}
-function onName(e){
-  // 맨 아래 빈 칸에 이름을 쓰면 새 줄을 하나 더 만듦
-  const rows = [...$("#rows").children];
-  const last = rows[rows.length-1];
-  if (e.target.closest(".exprow") === last && e.target.value.trim()) {
-    const row = el("div", { class:"exprow" },
-      el("input", { class:"t c", placeholder:"+ 캐릭터 추가", maxlength:30, oninput: onName }),
-      el("input", { class:"t l mono", inputmode:"numeric", placeholder:"Lv" }),
-      el("input", { class:"t p mono", inputmode:"decimal", placeholder:"%" }), el("span"));
-    $("#rows").append(row);
-  }
-}
-function readRows(){
-  const chars = [], entries = [], bad = [];
-  $("#rows").querySelectorAll(".exprow").forEach(r => {
-    const c = r.querySelector(".c").value.trim(), l = r.querySelector(".l").value.trim(), p = r.querySelector(".p").value.trim().replace("%","");
-    if (!c) return;
-    if (!chars.includes(c)) chars.push(c);
-    if (p === "" && l === "") return;
-    const lv = Number(l), pc = Number(p);
-    if (!lv || p === "" || !isFinite(pc) || pc < 0 || pc > 100) { bad.push(c); return; }
-    entries.push({ char: c, level: lv, pct: pc });
-  });
-  return { chars, entries, bad };
+  $("#expErr").textContent = "";
+  rowsFromAtt();
+  $("#rowsWork").replaceChildren();
+  renderRows(); renderLog(); tick();
 }
 $("#saveExp").onclick = async () => {
-  const { chars, entries, bad } = readRows();
+  const { chars, entries, bad, pcOf } = readRows();
   $("#expErr").textContent = "";
   if (bad.length) return $("#expErr").textContent = bad.join(", ") + ": 레벨과 경험치 %(0~100)를 확인해 주세요.";
   if (!entries.length) return $("#expErr").textContent = "레벨과 경험치 %를 입력해 주세요.";
@@ -330,10 +418,8 @@ $("#saveExp").onclick = async () => {
   if (down.length && !confirm(down.map(e => e.char).join(", ") + ": 경험치가 지난번보다 줄었어요. 레벨업했다면 레벨도 올려 주세요.\n그대로 저장할까요?")) return;
   $("#saveExp").disabled = true;
   try {
-    state = await api("exp", { code: ls.get(LS_CODE), chars, entries });
-    rowChars = state.att.chars.slice();
-    $("#rows").querySelectorAll(".p").forEach(i => i.value = "");
-    buildRows(); renderLog(); tick();
+    state = await api("exp", { staffId: me.id, chars, entries, pcOf });
+    rowsFromAtt(); $("#rowsWork").replaceChildren(); renderRows(); renderLog(); tick();
   } catch(e){ $("#expErr").textContent = failMsg(e); if (e.status === 409) refresh(); }
   finally { $("#saveExp").disabled = false; }
 };
@@ -344,16 +430,16 @@ function renderLog(){
     return el("li", {}, el("span", { class:"t" }, W.hm(e.at)), el("span", {}, e.char), el("span", { class:"mono" }, `${e.level}Lv ${e.pct}%`),
       el("span", { class:"d" }, d != null ? (d >= 0 ? "+" : "") + d.toFixed(2) + "%" : ""));
   }).reverse();
-  $("#log").replaceChildren(...(items.length ? items : [el("li", { class:"muted" }, "아직 입력이 없어요. 출근하면 바로 한 번 입력해 주세요.")]));
+  $("#log").replaceChildren(...items);
 }
-function renderGoals(){
+function renderGoals(lateSet){
   const a = state.att, t = Object.fromEntries((state.targets || []).map(x => [x.char, x]));
   const chars = [...new Set([...(a.chars || []), ...(a.exp || []).map(e => e.char)])];
   $("#goals").replaceChildren(...chars.map(c => {
     const p = W.predict(a, c, now()), tg = t[c], tv = tg ? W.val(tg) : null;
     const hit = tv != null && p.pred != null ? p.pred >= tv : null;
-    return el("div", { class:"goal" },
-      el("span", { class:"c" }, c),
+    return el("div", { class:"goal" + (lateSet.has(c) ? " over" : "") },
+      el("span", { class:"c" }, c + ((a.pcOf || {})[c] ? " · " + a.pcOf[c] : "")),
       el("span", { class:"rate" }, p.rate != null ? W.rateTxt(p.rate) : "1시간 뒤 계산"),
       el("div", { class:"nums" },
         el("span", { class:"pill" }, "현재 ", el("b", {}, W.fmtExp(p.cur))),
@@ -363,22 +449,21 @@ function renderGoals(){
 }
 let blinkT = 0;
 function tick(){
-  const t = W.hm(now()); $("#clock1").textContent = $("#clock2").textContent = t;
-  if (!state || !state.att || $("#sWork").classList.contains("hidden")) return;
+  const t = W.hm(now()); for (const id of ["#clock1","#clock2","#clock3"]) $(id).textContent = t;
+  if (!state || !state.att || !showing("sWork")) return;
   const a = state.att;
   $("#wDur").textContent = W.dur(Math.max(0, Math.floor((now() - a.in) / 60000)));
-  renderGoals();
-  const noEntry = !(a.exp || []).length;
-  const late = W.overdue(a, now());
-  const left = W.EXP_EVERY - late;
-  const over = noEntry ? late >= 10 : left <= 0;
+  // 캐릭터마다 마지막 입력 후 60분이 지나면 빨간색
+  const lateSet = new Set(), chars = [...new Set([...(a.chars || []), ...(a.exp || []).map(e => e.char)])];
+  let maxLate = 0;
+  for (const c of chars) { const m = W.lateOf(a, c, now()); if (m >= W.EXP_EVERY) lateSet.add(c); maxLate = Math.max(maxLate, m); }
+  renderGoals(lateSet);
+  $("#rowsWork").querySelectorAll(".crow").forEach(r => r.classList.toggle("over", lateSet.has(r.dataset.char)));
+  const over = lateSet.size > 0;
   document.body.classList.toggle("over", over);
-  $("#expCard").classList.toggle("due", over || noEntry);
-  $("#next").innerHTML = "";
-  $("#next").append(noEntry
-    ? el("span", { class:"warnline" }, "출근했어요. 캐릭터 이름, 레벨, 경험치 %를 입력해 주세요.")
-    : over ? el("span", { class:"warnline" }, `경험치 입력 시간이 ${-left}분 지났어요! 지금 입력해 주세요.`)
-    : el("span", {}, "다음 입력까지 ", el("b", {}, left + "분")));
+  $("#next").replaceChildren(over
+    ? el("span", { class:"warnline" }, `${[...lateSet].join(", ")}: 경험치 입력 시간이 ${maxLate - W.EXP_EVERY}분 지났어요! 지금 입력해 주세요.`)
+    : el("span", {}, "다음 입력까지 ", el("b", {}, Math.max(0, W.EXP_EVERY - maxLate) + "분")));
   clearInterval(blinkT);
   if (over) { let on = false; blinkT = setInterval(() => { on = !on; document.title = on ? "⚠ 경험치 입력!" : "고밥 출퇴근"; }, 800); }
   else document.title = state.staff.name + " · 근무 중";
@@ -388,7 +473,6 @@ setInterval(tick, 15000);
 /* ---------- 퇴근 ---------- */
 $("#outBtn").onclick = () => {
   const { entries } = readRows();
-  $("#outErr").textContent = "";
   $("#outMsg").textContent = entries.length
     ? "지금 입력한 경험치도 같이 저장하고 퇴근을 찍어요."
     : "퇴근 전에 마지막 경험치를 입력하면 결과가 정확해져요. 입력 없이 퇴근할까요?";
@@ -396,61 +480,51 @@ $("#outBtn").onclick = () => {
 };
 $("#outDlg").addEventListener("close", async () => {
   if ($("#outDlg").returnValue !== "yes") return;
-  const { chars, entries, bad } = readRows();
+  const { chars, entries, bad, pcOf } = readRows();
   try {
-    await api("out", { code: ls.get(LS_CODE), chars, entries: bad.length ? [] : entries });
-    alertDone();
+    await api("out", { staffId: me.id, chars, entries: bad.length ? [] : entries, pcOf });
+    const name = me.name;
+    backToNames();
+    $("#nameErr").style.color = "var(--ok)";
+    $("#nameErr").textContent = `${name} 님 퇴근 ${W.hm(now())} 기록했어요. 수고하셨습니다!`;
+    setTimeout(() => { $("#nameErr").style.color = ""; $("#nameErr").textContent = ""; }, 15000);
   } catch(e){ $("#expErr").textContent = failMsg(e); }
 });
-function alertDone(){
-  const name = state.staff.name;
-  resetCode();
-  $("#codeErr").style.color = "var(--ok)";
-  $("#codeErr").textContent = `${name} 님 퇴근 ${W.hm(now())} 기록했어요. 수고하셨습니다!`;
-  setTimeout(() => { $("#codeErr").style.color = ""; $("#codeErr").textContent = ""; }, 15000);
-}
-$("#leave").onclick = resetCode;
 
 /* ---------- 사이드바 창 ---------- */
 const SIDE_W = 420;
+function sidePos(side){ const sw = screen.availWidth, sl = screen.availLeft || 0; return { left: side === "left" ? sl : sl + sw - SIDE_W, top: screen.availTop || 0, h: screen.availHeight }; }
 function openSide(side){
   ls.set(LS_SIDE, side);
-  const sw = screen.availWidth, sh = screen.availHeight, sl = screen.availLeft || 0, st = screen.availTop || 0;
-  const left = side === "left" ? sl : sl + sw - SIDE_W;
-  const url = location.pathname + "?" + new URLSearchParams({ ...(PC ? { pc: PC } : {}), side }).toString();
-  // 이미 사이드바 창이면 자리만 옮김
-  if (qs.get("side") && window.opener !== undefined) { try { window.resizeTo(SIDE_W, sh); window.moveTo(left, st); } catch(_) {} }
-  const w = window.open(url, "gobap-work-side", `popup=yes,width=${SIDE_W},height=${sh},left=${left},top=${st}`);
-  if (w && w !== window) { try { w.moveTo(left, st); w.resizeTo(SIDE_W, sh); } catch(_) {} }
+  const p = sidePos(side);
+  if (qs.get("side")) { try { window.resizeTo(SIDE_W, p.h); window.moveTo(p.left, p.top); } catch(_) {} return; }
+  const url = location.pathname + "?" + new URLSearchParams({ side }).toString();
+  const w = window.open(url, "gobap-work-side", `popup=yes,width=${SIDE_W},height=${p.h},left=${p.left},top=${p.top}`);
+  if (w) { try { w.moveTo(p.left, p.top); w.resizeTo(SIDE_W, p.h); } catch(_) {} }
 }
 document.querySelectorAll("[data-side]").forEach(b => b.addEventListener("click", () => openSide(b.dataset.side)));
-if (qs.get("side")) {
-  try {
-    const sh = screen.availHeight, sl = screen.availLeft || 0, st = screen.availTop || 0;
-    window.resizeTo(SIDE_W, sh);
-    window.moveTo(qs.get("side") === "left" ? sl : sl + screen.availWidth - SIDE_W, st);
-  } catch(_) {}
-}
+if (qs.get("side")) { try { const p = sidePos(qs.get("side")); window.resizeTo(SIDE_W, p.h); window.moveTo(p.left, p.top); } catch(_) {} }
 
 /* ---------- 시작 ---------- */
 async function refresh(){
-  const c = ls.get(LS_CODE);
-  if (!c || !ls.get(LS_PW)) return;
-  const shown = !$("#sWork").classList.contains("hidden") && state && state.att ? state.att.id : null;
+  if (!me || !ls.get(LS_PW)) return;
+  const shown = showing("sWork") && state && state.att ? state.att.id : null;
   try {
-    state = await api("login", { code: c }); code = c;
-    if (!state.att) return resetCode();
+    state = await api("login", { staffId: me.id });
+    if (!state.att) { if (shown) backToNames(); return; }
     if (shown === state.att.id) { renderLog(); tick(); }   // 입력 중인 칸은 그대로 둠
-    else renderWork();
-  }
-  catch(e){ if (e.status === 401) { ls.set(LS_PW, null); start(); } }
+    else if (showing("sWork") || !showing("sStart")) renderWork();
+  } catch(e){}
 }
-function start(){
+async function start(){
   if (!ls.get(LS_PW)) return show("sPw");
-  if (ls.get(LS_CODE)) { show("sCode"); refresh(); }
-  else resetCode();
+  try { await loadRoster(); } catch(e){ if (e.status === 401) return; }
+  const id = ls.get(LS_ME), m = roster.find(x => x.id === id);
+  if (m && m.working) return pick(m);
+  show("sNames");
 }
-setInterval(() => { if (!$("#sWork").classList.contains("hidden")) refresh(); }, 60000);
+setInterval(() => { if (showing("sWork")) refresh(); else if (showing("sNames")) loadRoster().catch(() => {}); }, 60000);
 start(); tick();
 </script>
 </body>
+</html>

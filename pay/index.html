@@ -154,9 +154,9 @@ dialog::backdrop{background:#0008}
   <section id="tStaff" class="hidden">
     <div class="card">
       <h2>직원 설정</h2>
-      <p class="muted" style="margin-top:0">직원코드는 직원이 직원페이지에서 누르는 번호예요 (전화번호 뒷자리 추천, 겹치면 안 돼요). 시급은 근무를 시작할 때의 금액으로 기록되고, 지난 기록은 근태·급여 화면에서 고칠 수 있어요.</p>
+      <p class="muted" style="margin-top:0">직원은 직원페이지에서 자기 이름을 누르고 컴퓨터 번호를 넣어 일을 시작해요. 퇴사한 직원은 재직 체크를 풀면 이름 목록에서 빠져요. 시급은 근무를 시작할 때의 금액으로 기록되고, 지난 기록은 근태·급여 화면에서 고칠 수 있어요.</p>
       <div class="scroll"><table>
-        <thead><tr><th>이름</th><th>근무조</th><th>직원코드</th><th class="r">주간 시급</th><th class="r">야간 시급</th><th>재직</th><th></th></tr></thead>
+        <thead><tr><th>이름</th><th>근무조</th><th class="r">주간 시급</th><th class="r">야간 시급</th><th>재직</th><th></th></tr></thead>
         <tbody id="staffBody"></tbody>
       </table></div>
       <form class="row" id="staffAdd" style="margin-top:10px">
@@ -168,7 +168,7 @@ dialog::backdrop{background:#0008}
     <div class="card">
       <h2>직원페이지 주소</h2>
       <p style="margin:0">각 컴퓨터 바탕화면에 바로가기를 만들어 주세요: <b class="mono" id="workUrl"></b></p>
-      <p class="muted">끝의 번호를 컴퓨터마다 바꾸면(pc=1, pc=2 …) 어느 컴퓨터에서 출근했는지 같이 기록돼요.</p>
+      <p class="muted">직원페이지 비밀번호는 컴퓨터마다 처음 한 번만 넣으면 돼요.</p>
     </div>
   </section>
 </main>
@@ -274,7 +274,7 @@ function charBox(a, c, t, now){
   const hit = tv != null && p.pred != null ? p.pred >= tv : null;
   const lv = el("input", { class:"t n", placeholder:"Lv", value: t ? t.level : "" }), pc = el("input", { class:"t n", placeholder:"%", value: t ? t.pct : "" });
   return el("div", { class:"ch" },
-    el("div", { class:"row" }, el("span", { class:"cn" }, c), el("span", { class:"grow" }), el("span", { class:"muted mono", style:"font-size:12px" }, W.rateTxt(p.rate))),
+    el("div", { class:"row" }, el("span", { class:"cn" }, c + ((a.pcOf || {})[c] ? " · " + a.pcOf[c] : "")), el("span", { class:"grow" }), el("span", { class:"muted mono", style:"font-size:12px" }, W.rateTxt(p.rate))),
     el("div", { class:"pills" },
       el("span", { class:"pill" }, "출근 ", el("b", {}, W.fmtExp(p.start))),
       el("span", { class:"pill" }, "현재 ", el("b", {}, W.fmtExp(p.cur))),
@@ -406,19 +406,18 @@ $("#csv").onclick = () => {
 
 /* ---------- 직원 설정 ---------- */
 function renderStaff(){
-  $("#workUrl").textContent = location.origin + "/work?pc=1";
+  $("#workUrl").textContent = location.origin + "/work";
   $("#staffBody").replaceChildren(...D.staff.slice().sort((a,b) => a.name.localeCompare(b.name, "ko")).map(s => {
     const p = privOf(s.id);
-    const code = el("input", { class:"t", style:"width:90px", value: p.code || "", inputmode:"numeric", placeholder:"예: 5678" });
     const wd = el("input", { class:"t n", value: p.wageDay || "", placeholder:"주간 시급" });
     const wn = el("input", { class:"t n", value: p.wageNight || "", placeholder:"야간 시급" });
     const act = el("input", { type:"checkbox", checked: p.active !== false });
-    const save = async () => { try { await api("priv", { id: s.id, code: code.value, wageDay: wd.value, wageNight: wn.value, active: act.checked }); setSync(s.name + " 저장됨"); loadAll(); } catch(e) {} };
+    const save = async () => { try { await api("priv", { id: s.id, code: p.code || "", wageDay: wd.value, wageNight: wn.value, active: act.checked }); setSync(s.name + " 저장됨"); loadAll(); } catch(e) {} };
     return el("tr", {}, el("td", {}, s.name), el("td", {}, { day:"낮근무", night:"밤근무", all:"낮·밤" }[s.shift] || "-"),
-      el("td", {}, code), el("td", { class:"r" }, wd), el("td", { class:"r" }, wn), el("td", {}, act),
+      el("td", { class:"r" }, wd), el("td", { class:"r" }, wn), el("td", {}, act),
       el("td", {}, el("button", { class:"btn sm primary", onclick: save }, "저장")));
   }));
-  if (!D.staff.length) $("#staffBody").append(el("tr", {}, el("td", { colspan:7, class:"muted" }, "등록된 직원이 없어요. 아래에서 추가하세요.")));
+  if (!D.staff.length) $("#staffBody").append(el("tr", {}, el("td", { colspan:6, class:"muted" }, "등록된 직원이 없어요. 아래에서 추가하세요.")));
 }
 $("#staffAdd").addEventListener("submit", async e => {
   e.preventDefault(); const f = e.target;
