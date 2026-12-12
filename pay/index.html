@@ -97,13 +97,7 @@ dialog::backdrop{background:#0008}
     </div>
     <div class="card">
       <h2>목표 경험치</h2>
-      <p class="muted" style="margin-top:0">캐릭터별 목표를 넣으면 직원페이지 위쪽과 현황판에 예상 경험치와 같이 보여요. 레벨을 비우고 저장하면 목표가 지워져요.</p>
-      <form class="row" id="tgForm">
-        <input class="t" name="char" placeholder="캐릭터 이름" required style="width:160px">
-        <input class="t n" name="level" placeholder="레벨" inputmode="numeric" style="width:70px">
-        <input class="t n" name="pct" placeholder="%" inputmode="decimal" style="width:80px">
-        <button class="btn primary">저장</button>
-      </form>
+      <p class="muted" style="margin-top:0">목표 경험치는 현황판 고객 카드의 캐릭터 이름 옆에서 넣어요.</p>
       <div class="scroll"><table style="margin-top:8px"><tbody id="tgBody"></tbody></table></div>
     </div>
   </section>
@@ -171,7 +165,7 @@ dialog::backdrop{background:#0008}
       </table></div>
       <form class="row" id="staffAdd" style="margin-top:10px">
         <input class="t" name="name" placeholder="새 직원 이름" required maxlength="20">
-        <select class="t" name="shift"><option value="day">낮근무</option><option value="night">밤근무</option><option value="all">낮·밤</option></select>
+        <select class="t" name="shift"><option value="day">주간</option><option value="night">야간</option><option value="all">주간·야간</option></select>
         <button class="btn primary">직원 추가</button>
       </form>
     </div>
@@ -278,12 +272,11 @@ function renderLive(){
   // 목표 목록
   $("#tgBody").replaceChildren(...(LIVE.targets||[]).sort((a,b) => a.char.localeCompare(b.char, "ko")).map(t =>
     el("tr", {}, el("td", {}, t.char), el("td", { class:"mono" }, W.fmtExp(W.val(t))),
-      el("td", { class:"r" }, el("button", { class:"btn x", title:"목표 지우기", onclick: () => saveTarget(t.char, "", "") }, "×")))));
+      el("td"))));
 }
 function charBox(a, c, t, now){
   const p = W.predict(a, c, now), tv = t ? W.val(t) : null;
   const hit = tv != null && p.pred != null ? p.pred >= tv : null;
-  const lv = el("input", { class:"t n", placeholder:"Lv", value: t ? t.level : "" }), pc = el("input", { class:"t n", placeholder:"%", value: t ? t.pct : "" });
   return el("div", { class:"ch" },
     el("div", { class:"row" }, el("span", { class:"cn" }, c + ((a.pcOf || {})[c] ? " · " + a.pcOf[c] : "")), el("span", { class:"grow" }), el("span", { class:"muted mono", style:"font-size:12px" }, W.rateTxt(p.rate))),
     el("div", { class:"pills" },
@@ -291,12 +284,12 @@ function charBox(a, c, t, now){
       el("span", { class:"pill" }, "현재 ", el("b", {}, W.fmtExp(p.cur))),
       el("span", { class:"pill " + (hit == null ? "pr" : hit ? "hit" : "miss") }, "퇴근 예상 ", el("b", {}, W.fmtExp(p.pred))),
       t ? el("span", { class:"pill tg" }, "목표 ", el("b", {}, W.fmtExp(tv))) : null),
-    el("div", { class:"tgedit" }, "목표", lv, pc, el("button", { class:"btn sm", onclick: () => saveTarget(c, lv.value, pc.value) }, "저장")));
+  );
 }
 async function saveTarget(char, level, pct){
   try { await api("target", { char, level, pct }); setSync("목표 저장됨"); loadLive(); } catch(e) {}
 }
-$("#tgForm").addEventListener("submit", e => { e.preventDefault(); const f = e.target; saveTarget(f.char.value.trim(), f.level.value, f.pct.value); f.reset(); });
+
 
 /* ---------- 근태·급여 ---------- */
 function period(){
@@ -425,11 +418,20 @@ function renderStaff(){
     const lid = el("input", { class:"t", style:"width:110px", value: p.loginId || "", placeholder:"영문·숫자", autocomplete:"off" });
     const pw = el("input", { class:"t", style:"width:130px", type:"text", placeholder: p.hasPw ? "바꿀 때만 입력" : "새 비밀번호", autocomplete:"off" });
     const act = el("input", { type:"checkbox", checked: p.active !== false });
-    const save = async () => { try { await api("priv", { id: s.id, loginId: lid.value, password: pw.value, active: act.checked }); setSync(s.name + " 저장됨"); loadAll(); } catch(e) {} };
-    return el("tr", {}, el("td", {}, s.name), el("td", {}, { day:"낮근무", night:"밤근무", all:"낮·밤" }[s.shift] || "-"),
+    const nm = el("input", { class:"t", style:"width:110px", value: s.name, maxlength: 20 });
+    const sh = el("select", { class:"t" }, ...[["day","주간"],["night","야간"],["all","주간·야간"]].map(([v,t]) => el("option", { value:v, selected: s.shift === v }, t)));
+    const save = async () => {
+      if (!nm.value.trim()) return setSync("이름을 넣어 주세요", "err");
+      try { await api("staff", { id: s.id, name: nm.value, shift: sh.value }); await api("priv", { id: s.id, loginId: lid.value, password: pw.value, active: act.checked }); setSync(nm.value + " 저장됨"); loadAll(); } catch(e) {}
+    };
+    const remove = async () => {
+      if (!confirm(`${s.name} 직원을 지울까요?\n지난 근무·급여 기록은 남아요.`)) return;
+      try { await api("staffdel", { id: s.id }); setSync(s.name + " 삭제됨"); loadAll(); } catch(e) {}
+    };
+    return el("tr", {}, el("td", {}, nm), el("td", {}, sh),
       el("td", {}, lid), el("td", {}, pw, p.hasPw ? el("span", { class:"flag ok" }, "설정됨") : el("span", { class:"flag warn" }, "없음")),
       el("td", {}, act),
-      el("td", {}, el("button", { class:"btn sm primary", onclick: save }, "저장")));
+      el("td", {}, el("button", { class:"btn sm primary", onclick: save }, "저장"), " ", el("button", { class:"btn x", title:"직원 지우기", onclick: remove }, "×")));
   }));
   if (!D.staff.length) $("#staffBody").append(el("tr", {}, el("td", { colspan:6, class:"muted" }, "등록된 직원이 없어요. 아래에서 추가하세요.")));
 }

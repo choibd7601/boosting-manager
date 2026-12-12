@@ -134,6 +134,11 @@ button{cursor:pointer}
 .hl-item{color:#ff6b6b;font-weight:700}
 .hl-term{color:#4da3ff;font-weight:700}
 .c-none{color:var(--muted);font-size:12px;padding:6px}
+.c-goal{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:4px 10px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line)}
+.c-goal .gc{color:var(--text);font-weight:700}
+.c-goal input{width:48px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:1px 4px;font-family:var(--mono);font-size:12px;text-align:right}
+.c-goal input.pct{width:62px}
+.c-goal .gp{font-family:var(--mono)} .c-goal .gp.hit{color:var(--ok)} .c-goal .gp.miss{color:var(--bad)} .c-goal .gp.pr{color:var(--accent)}
 .c-info{display:flex;flex-wrap:wrap;gap:4px 8px;padding:5px 10px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line)}
 .c-info span{overflow-wrap:anywhere}
 .c-info .kind{color:var(--accent);font-weight:700}
@@ -287,7 +292,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
   <div class="grow"></div>
   <input class="search" id="q" type="search" placeholder="이름·캐릭 검색">
   <select class="pick" id="pageSel" aria-label="화면 선택"></select>
-  <button class="btn" id="openStaff">직원 관리</button>
+  <button class="btn" id="openStaff">관리자 관리</button>
   <a class="btn" href="/pay" style="text-decoration:none">근태·급여</a>
   <button class="btn" id="openNotes">게시판<span class="badge" id="badge"></span></button>
   <button class="btn" id="openImport">일괄 입력</button>
@@ -320,14 +325,14 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <main class="board" id="board"></main>
 <main class="mypage hidden" id="mypage"></main>
 
-<!-- 직원 관리 -->
+<!-- 관리자 관리 -->
 <dialog id="staffDlg">
   <div class="m">
-    <h2>직원 관리</h2>
-    <p>여기 등록한 직원을 요청사항의 담당자로 지정할 수 있어요. 각자 위쪽 메뉴에서 자기 이름을 고르면 내 요청만 모아 봅니다.</p>
+    <h2>관리자 관리</h2>
+    <p>여기 등록한 관리자를 요청사항의 담당자로 지정할 수 있어요. 각자 위쪽 메뉴에서 자기 이름을 고르면 내 요청만 모아 봅니다. 작업 직원(출퇴근·급여)은 근태·급여 화면에서 따로 등록해요.</p>
     <ul class="staff-list" id="staffList"></ul>
     <form class="staff-add" id="staffAdd">
-      <input id="staffName" placeholder="직원 이름" maxlength="20" required>
+      <input id="staffName" placeholder="관리자 이름" maxlength="20" required>
       <select id="staffShift" aria-label="근무조"><option value="day">낮근무</option><option value="night">밤근무</option><option value="all">낮·밤</option></select>
       <button class="btn primary" type="submit">추가</button>
     </form>
@@ -768,6 +773,7 @@ function card(c, s){
       el("span", { class:"c-char" }, [c.server, c.char].filter(Boolean).length ? "· " + [c.server, c.char].filter(Boolean).join(" · ") : ""),
       /미입금|후불/.test(c.payNote || "") ? el("span", { class:"unpaid" }, (c.payNote || "").includes("후불") ? "후불" : "미입금") : null
     ),
+    goalRow(c),
     (c.kind || c.period || c.hunt || c.normalIp) ? el("div", { class:"c-info" },
       c.kind ? el("span", { class:"kind" }, c.kind) : null,
       c.hunt ? el("span", null, "사냥터 ", el("b", null, c.hunt)) : null,
@@ -1118,11 +1124,11 @@ function setDone(c, r, on){
 const staffName = id => (staff.find(m => m.id === id) || {}).name;
 function whoTag(id){
   const n = staffName(id);
-  return el("span", { class: "who" + (n ? "" : " gone"), title: n ? "담당: " + n : "삭제된 직원" }, n || "담당 없음");
+  return el("span", { class: "who" + (n ? "" : " gone"), title: n ? "담당: " + n : "삭제된 관리자" }, n || "담당 없음");
 }
 function saveStaff(m){
   if (mode === "local") { ls.set(LS_STAFF, JSON.stringify(staff)); return; }
-  api("POST", { items:[m] }, "", "staff").catch(() => setSync("직원 저장 실패", "err"));
+  api("POST", { items:[m] }, "", "staff").catch(() => setSync("관리자 저장 실패", "err"));
 }
 function myOpenCount(id, s){
   let n = 0;
@@ -1150,7 +1156,7 @@ $("#pageSel").addEventListener("change", e => {
 
 function renderStaffList(){
   const ul = $("#staffList"); ul.replaceChildren();
-  if (!staff.length) ul.append(el("li", null, el("span", { class:"cnt" }, "아직 등록된 직원이 없어요.")));
+  if (!staff.length) ul.append(el("li", null, el("span", { class:"cnt" }, "아직 등록된 관리자가 없어요.")));
   for (const m of staff.slice().sort((a,b) => a.name.localeCompare(b.name, "ko"))) {
     const sel = el("select", { "aria-label": m.name + " 근무조", onchange: e => { m.shift = e.target.value; saveStaff(m); render(); } },
       el("option", { value:"day", selected: m.shift === "day" }, "낮근무"),
@@ -1164,7 +1170,7 @@ function renderStaffList(){
 }
 function removeStaff(m){
   const owned = customers.filter(c => c.reqs.some(r => r.assignee === m.id));
-  if (!confirm(`${m.name} 직원을 삭제할까요?` + (owned.length ? `\n맡고 있던 요청은 '담당 없음'으로 바뀝니다.` : ""))) return;
+  if (!confirm(`${m.name} 관리자를 삭제할까요?` + (owned.length ? `\n맡고 있던 요청은 '담당 없음'으로 바뀝니다.` : ""))) return;
   for (const c of owned) { c.reqs.forEach(r => { if (r.assignee === m.id) r.assignee = ""; }); touch(c); }
   staff = staff.filter(x => x.id !== m.id);
   if (mode === "local") ls.set(LS_STAFF, JSON.stringify(staff));
@@ -1177,7 +1183,7 @@ $("#staffClose").addEventListener("click", () => $("#staffDlg").close());
 $("#staffAdd").addEventListener("submit", e => {
   e.preventDefault();
   const name = $("#staffName").value.trim(); if (!name) return;
-  if (staff.some(m => m.name === name)) { alert("같은 이름의 직원이 이미 있어요."); return; }
+  if (staff.some(m => m.name === name)) { alert("같은 이름의 관리자가 이미 있어요."); return; }
   const m = { id: uid(), name, shift: $("#staffShift").value };
   staff.push(m); saveStaff(m);
   $("#staffName").value = ""; renderStaffList(); render();
@@ -1221,6 +1227,35 @@ function goToCustomer(c){
 }
 
 
+/* ---------- 목표 경험치 (캐릭터 이름 옆) ---------- */
+let livePred = {};   // 캐릭터 이름 → 퇴근 시 예상 진행값
+const splitChars = s => String(s || "").split(/[,/·\n]+/).map(x => x.trim()).filter(Boolean);
+function goalRow(c){
+  if (!c.char) return null;
+  const save = () => {
+    const lv = lvIn.value.replace(/[^\d]/g, ""), pc = pcIn.value.replace(/[^\d.]/g, "");
+    c.targetLv = lv ? Number(lv) : ""; c.targetPct = lv ? (Number(pc) || 0) : "";
+    touch(c); paintPred();
+  };
+  const lvIn = el("input", { inputmode:"numeric", placeholder:"Lv", value: c.targetLv || "", "aria-label":"목표 레벨", onchange: save });
+  const pcIn = el("input", { class:"pct", inputmode:"decimal", placeholder:"%", value: c.targetLv ? (c.targetPct ?? 0) : "", "aria-label":"목표 경험치 %", onchange: save });
+  const names = splitChars(c.char);
+  return el("div", { class:"c-goal" }, el("span", { class:"gc" }, names.join(", ")), "목표", lvIn, "Lv", pcIn, "%",
+    el("span", { class:"gp", "data-goal": c.id }));
+}
+{ const __render = render; render = function(){ __render.apply(this, arguments); paintPred(); }; }
+function paintPred(){
+  const W = window.Work; if (!W) return;
+  document.querySelectorAll("[data-goal]").forEach(sp => {
+    const c = customers.find(x => x.id === sp.dataset.goal); if (!c) return;
+    const preds = splitChars(c.char).map(n => livePred[n]).filter(v => v != null);
+    if (!preds.length) { sp.textContent = ""; return; }
+    const p = Math.min(...preds), tv = c.targetLv ? Number(c.targetLv) + (Number(c.targetPct) || 0) / 100 : null;
+    sp.className = "gp " + (tv == null ? "pr" : p >= tv ? "hit" : "miss");
+    sp.textContent = "예상 " + W.fmtExp(p);
+  });
+}
+
 /* ---------- 근무 현황: 직원페이지 출근 기록 + 예상 경험치 (퇴근할 때까지) ---------- */
 async function loadWork(){
   const box = $("#workStrip");
@@ -1244,6 +1279,9 @@ async function loadWork(){
           t ? el("span", { class:"tg" }, " / 목표 " + W.fmtExp(tv)) : null);
       }) : el("span", { class:"c", style:"color:var(--muted)" }, "캐릭터 입력 전"));
   });
+  livePred = {};
+  for (const a of (j.live || [])) for (const c of [...new Set([...(a.chars || []), ...(a.exp || []).map(e => e.char)])]) { const p = W.predict(a, c, now); if (p.pred != null) livePred[c] = p.pred; }
+  paintPred();
   box.replaceChildren(el("span", { class:"ttl" }, "근무 중"), ...(cards.length ? cards : [el("span", { class:"c", style:"color:var(--muted);font-size:12px;align-self:center" }, "지금 출근한 직원이 없어요")]));
   box.classList.remove("hidden");
 }
