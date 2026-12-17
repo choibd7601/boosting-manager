@@ -302,8 +302,8 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
   <a class="btn" href="/settle" style="text-decoration:none">정산</a>
   <button class="btn" id="openNotes">게시판<span class="badge" id="badge"></span></button>
   <button class="btn" id="openImport">일괄 입력</button>
-  <button class="btn" id="clearSection" style="color:var(--bad)">전체 삭제</button>
   <button class="btn primary" id="addCustomer">+ 고객 추가</button>
+  <button class="btn" id="openManage">관리</button>
   <span class="sync" id="sync">불러오는 중…</span>
 </header>
 
@@ -407,6 +407,23 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 </dialog>
 
 <!-- 일괄 입력 -->
+<!-- 관리 -->
+<dialog id="manageDlg">
+  <form class="m" method="dialog" id="manageForm">
+    <h2>관리</h2>
+    <h3 style="margin:4px 0 6px;font-size:15px">고객 전체 삭제</h3>
+    <p>삭제할 구역을 고르세요. 삭제 전에 그 구역 고객이 백업 파일(JSON)로 먼저 내려받아집니다. 직원·게시판·정산 장부는 그대로입니다.</p>
+    <div style="display:flex;gap:14px;margin:8px 0 4px">
+      <label style="display:flex;flex-direction:row;align-items:center;gap:6px;margin:0;font-size:15px;color:var(--text);white-space:nowrap"><input style="width:auto;margin:0;flex:none" type="radio" name="clrSec" value="ats" checked> ATS <span id="clrCntAts"></span></label>
+      <label style="display:flex;flex-direction:row;align-items:center;gap:6px;margin:0;font-size:15px;color:var(--text);white-space:nowrap"><input style="width:auto;margin:0;flex:none" type="radio" name="clrSec" value="normal"> 일반육성 <span id="clrCntNormal"></span></label>
+    </div>
+    <div class="acts">
+      <button type="button" class="btn" id="manageClose">닫기</button>
+      <button type="button" class="btn" id="clearSection" style="color:var(--bad);border-color:var(--bad)">전체 삭제</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="impDlg" class="wide">
   <form class="m" method="dialog" id="impForm">
     <h2 id="impTitle">고객 일괄 입력</h2>
@@ -908,18 +925,29 @@ function parseList(text){
 }
 
 let parsed = [];
-// 지금 보고 있는 구역(ATS / 일반육성) 고객 전체 삭제 · 먼저 백업(JSON) 내려받기
+// 관리 > 구역(ATS / 일반육성) 고객 전체 삭제 · 먼저 백업(JSON) 내려받기
+function updateClearCounts(){
+  $("#clrCntAts").textContent = `(${customers.filter(c => secOf(c) === "ats").length}명)`;
+  $("#clrCntNormal").textContent = `(${customers.filter(c => secOf(c) === "normal").length}명)`;
+}
+$("#openManage").addEventListener("click", () => {
+  const r = document.querySelector(`input[name="clrSec"][value="${section}"]`); if (r) r.checked = true;
+  updateClearCounts(); $("#manageDlg").showModal();
+});
+$("#manageClose").addEventListener("click", () => $("#manageDlg").close());
 $("#clearSection").addEventListener("click", async () => {
-  const name = section === "normal" ? "일반육성" : "ATS";
-  const list = inSec();
+  const sec = (document.querySelector('input[name="clrSec"]:checked') || {}).value || "ats";
+  const name = sec === "normal" ? "일반육성" : "ATS";
+  const list = customers.filter(c => secOf(c) === sec);
   if (!list.length) { alert(name + " 고객이 없습니다."); return; }
-  if (!confirm(`${name} 고객 ${list.length}명을 모두 삭제합니다. (다른 구역 고객·직원·게시판은 그대로)\n삭제 전에 백업 파일(JSON)을 먼저 내려받습니다.\n삭제하면 되돌릴 수 없습니다. 계속할까요?`)) return;
+  if (!confirm(`${name} 고객 ${list.length}명을 모두 삭제할까요?\n삭제 전에 백업 파일(JSON)을 먼저 내려받습니다. 삭제하면 되돌릴 수 없습니다.`)) return;
   const d = new Date(), p = x => String(x).padStart(2,"0");
   const a = el("a", { href: URL.createObjectURL(new Blob([JSON.stringify(list, null, 2)], { type:"application/json" })),
-    download: `customers-${section}-backup-${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.json` });
+    download: `customers-${sec}-backup-${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.json` });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   for (const c of list) { dirty.delete(c.id); await removeCustomer(c); }
+  updateClearCounts();
   alert(`${name} 고객 ${list.length}명을 삭제했습니다.`);
 });
 $("#openImport").addEventListener("click", () => { $("#impTitle").textContent = (section === "normal" ? "일반육성" : "ATS") + " 고객 일괄 입력"; $("#impText").value = ""; showParsed(); $("#impDlg").showModal(); });
