@@ -879,7 +879,7 @@ $("#q").addEventListener("input", () => { page = 0; render(); });
 
 /* ---------- 일괄 입력 ---------- */
 const EXTRA = ["kind", "server", "hunt", "period", "payNote", "phone", "account", "pass", "owner"];
-const FIELD = { "육성종류":"kind", "서버":"server", "아이디":"name", "육성기간":"period", "입금내역":"payNote", "계정":"account", "비번":"pass", "본주번호":"owner", "메모":"memo", "사냥터":"hunt", "휴대폰":"phone", "휴대폰번호":"phone", "핸드폰":"phone", "전화번호":"phone", "연락처":"phone" };
+const FIELD = { "육성종류":"kind", "서버":"server", "아이디":"name", "육성기간":"period", "입금내역":"payNote", "계정":"account", "비번":"pass", "본주번호":"owner", "메모":"memo", "사냥터":"hunt", "휴대폰":"phone", "휴대폰번호":"phone", "핸드폰":"phone", "전화번호":"phone", "연락처":"phone", "요청사항":"req", "요청":"req" };
 
 function ymdFrom(m, d){
   const now = kstParts().date; let y = +now.slice(0,4); const cm = +now.slice(5,7);
@@ -907,7 +907,7 @@ function parseList(text){
     if (head) { cur = { no: +head[1], memo: "" }; out.push(cur); last = null; continue; }
     if (!cur) continue;
     if (/^\s*[-=]{5,}[-=\s]*$/.test(line)) { last = null; continue; }
-    const f = line.match(/^\s*\*\s*([^:：]+?)\s*[:：]\s?(.*)$/) || line.match(/^\s*\*\s*(육성종류|서버|아이디|사냥터|육성기간|입금내역|계정|비번|본주번호|메모|휴대폰번호|휴대폰|핸드폰|전화번호|연락처)\s+(.*)$/);
+    const f = line.match(/^\s*\*\s*([^:：]+?)\s*[:：]\s?(.*)$/) || line.match(/^\s*\*\s*(육성종류|서버|아이디|사냥터|육성기간|입금내역|계정|비번|본주번호|메모|휴대폰번호|휴대폰|핸드폰|전화번호|연락처|요청사항|요청)\s+(.*)$/);
     if (f && FIELD[f[1].replace(/\s/g, "")]) {
       const k = FIELD[f[1].replace(/\s/g, "")], v = f[2].trim();
       if (k === "pass" && cur.pass && !v) { last = null; continue; }   // '*비번:' 이 두 번 있을 때 빈 줄 무시
@@ -957,7 +957,7 @@ function showParsed(){
   parsed = parseList($("#impText").value);
   $("#impInfo").textContent = parsed.length ? `${parsed.length}명 인식됨` : "";
   $("#impList").replaceChildren(...parsed.map(c => el("li", null,
-    `${c.no}번 ${c.name || "(아이디 없음)"} · ${c.server || "-"} · ${c.kind || "-"}` + (c.payDate ? ` · 결제일 ${c.payDate}` : ""))));
+    `${c.no}번 ${c.name || "(아이디 없음)"} · ${c.server || "-"} · ${c.kind || "-"}` + (c.req ? ` · 요청: ${c.req}` : "") + (c.payDate ? ` · 결제일 ${c.payDate}` : ""))));
   $("#impGo").disabled = !parsed.length;
 }
 $("#impForm").addEventListener("submit", () => {
@@ -978,6 +978,8 @@ $("#impForm").addEventListener("submit", () => {
     c.memo = p.memo || "";
     if (p.payDate) c.payDate = p.payDate;
     if (p.amount) c.amount = p.amount;
+    // *요청사항: 은 카드의 요청 목록에 추가 (같은 글이 이미 있으면 그대로)
+    if (p.req && !c.reqs.some(r => r.text === p.req)) c.reqs.push({ id: uid(), text: p.req, shift: "all", repeat: "daily", assignee: "", done: false, by: "" });
     touch(c);
   }
   page = 0; $("#q").value = ""; render();
