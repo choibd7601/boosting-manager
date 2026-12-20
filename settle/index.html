@@ -85,7 +85,7 @@ table.sheet{border-collapse:collapse;width:100%;min-width:720px}
 .sheet td.chk{text-align:center;width:96px}
 .sheet td.chk label{display:flex;align-items:center;justify-content:center;gap:6px;height:33px;cursor:pointer;font-weight:700;font-size:13px}
 .sheet td.chk input{display:inline;width:17px;height:17px;accent-color:var(--ok);cursor:pointer}
-.sheet td.chk .y{color:var(--ok)} .sheet td.chk .n{color:var(--bad)}
+.sheet td.chk .y{color:var(--ok)} .sheet td.chk .n{color:var(--bad)} .sheet td.chk .w{color:var(--warn)}
 .sheet td.del{width:34px;text-align:center}
 .sheet tfoot td{background:#1d2b45;font-weight:700;padding:0 8px;height:36px;border-top:2px solid var(--accent)}
 .sheet tfoot td.mono{text-align:right}
@@ -151,7 +151,7 @@ dialog .row{margin-top:16px}
       <div class="tools noprint">
         <button class="btn primary sm" id="import">현황판에서 가져오기</button>
         <div class="grow"></div>
-        <div class="seg" id="fSt"><button data-v="" aria-pressed="true">전체</button><button data-v="paid">입금</button><button data-v="due">미입금</button></div>
+        <div class="seg" id="fSt"><button data-v="" aria-pressed="true">전체</button><button data-v="paid">입금</button><button data-v="due">미입금·후불</button></div>
         <input class="search" id="q" type="search" placeholder="이름·번호 검색">
       </div>
       <div class="scroll">
@@ -395,25 +395,48 @@ const tot = list => {
   return { paid: s(P), due: s(D), all: s(list), nPaid: P.length, nDue: D.length };
 };
 
+// 현황판의 이 구역 캐릭을 1번부터 전부 가져옴. 같은 번호에 캐릭이 2개 이상이면 1-1, 1-2
+// 입금내역에 '후불'/'미입금'이 있으면 그대로 표시, '입금완료'면 입금 체크
+const payTypeOf = t => /후불/.test(t || "") ? "후불" : /미입금|미납/.test(t || "") ? "미입금" : /입금|완료|결제/.test(t || "") ? "입금" : "";
+// 같은 번호 안에서 오전(주간) 캐릭 먼저, 오후(야간) 캐릭 나중
+const amPm = c => { const t = [c.name, c.char, c.period, c.memo].join(" ");
+  if (/오전|주간|낮/.test(t)) return 0; if (/오후|야간|밤/.test(t)) return 2;
+  const h = t.match(/(\d{1,2})\s*시/); return h ? (+h[1] < 12 ? 0 : 2) : 1; };
+const noLabel = e => (e.no ?? "") === "" ? "" : e.sub ? `${e.no}-${e.sub}` : String(e.no);
+const noKey = e => [N(e.no) || 1e9, N(e.sub)];
 $("#import").addEventListener("click", async () => {
-  const p = curPage();
-  if (!p.month) { toast("페이지 이름 바꾸기에서 '가져올 결제월'을 먼저 정해 주세요"); return openPageDlg(p); }
   try {
     const j = await api("GET", "board");
-    const have = new Set(items.map(e => e.id)), add = [];
-    for (const c of j.customers || []) {
-      const amt = N(c.amount);
-      if (!amt || !c.payDate || c.payDate.slice(0, 7) !== p.month) continue;
-      if ((c.section === "normal" ? "normal" : "ats") !== sec) continue;
-      const id = c.id + "|" + c.payDate;
-      if (have.has(id)) continue;
-      add.push({ id, cid: c.id, no: c.no, sec, name: c.name || "", due: c.payDate, date: c.payDate, amount: amt,
-        status: "due", memo: "", src: "board", page: cur, updated: Date.now() });
+    const list = (j.customers || []).filter(c => (c.section === "normal" ? "normal" : "ats") === sec && (c.name || c.char || c.server));
+    const byNo = new Map();
+    list.forEach((c, i) => { const k = N(c.no); if (!byNo.has(k)) byNo.set(k, []); byNo.get(k).push([c, i]); });
+    const mine = items.filter(e => pageOf(e) === cur && secOf(e) === sec);
+    const add = [], upd = [];
+    for (const [no, g] of [...byNo].sort((a, b) => a[0] - b[0])) {
+      g.sort((a, b) => amPm(a[0]) - amPm(b[0]) || a[1] - b[1]);
+      g.forEach(([c], k) => {
+        const sub = g.length > 1 ? k + 1 : 0, type = payTypeOf(c.payNote);
+        const name = c.name || c.char || "";
+        const old = mine.find(e => e.cid === c.id);
+        if (old) {   // 이미 있으면 번호·이름·후불 표시만 맞춤 (입금 체크·메모는 그대로)
+          if (old.no !== no || (old.sub || 0) !== sub || old.name !== name || (old.payType || "") !== (type === "입금" ? "" : type)) {
+            Object.assign(old, { no, sub, name, payType: type === "입금" ? "" : type }); upd.push(old);
+          }
+          return;
+        }
+        const due = c.payDate || "";
+        add.push({ id: due ? c.id + "|" + due : cur + "|" + c.id, cid: c.id, no, sub, sec, name, due, date: due,
+          amount: N(c.amount), status: type === "입금" ? "paid" : "due", payType: type === "입금" ? "" : type,
+          memo: c.payNote || "", src: "board", page: cur, updated: Date.now() });
+      });
     }
-    if (!add.length) return toast(`${monthName(p.month)} ${secName(sec)} 결제 중 새로 가져올 게 없습니다`);
-    await api("POST", "ledger", { items: add });
+    // 다른 페이지에 같은 id가 이미 있으면(예전 결제월 가져오기) 이 페이지 전용 id로
+    const ids = new Set(items.map(e => e.id));
+    for (const e of add) if (ids.has(e.id)) e.id = cur + "|" + e.cid;
+    if (!add.length && !upd.length) return toast(`${secName(sec)} 새로 가져올 캐릭이 없습니다`);
+    await api("POST", "ledger", { items: [...add, ...upd] });
     items.push(...add); render();
-    toast(`${secName(sec)} ${add.length}건 가져왔습니다 (미입금으로 입력)`);
+    toast(`${secName(sec)} ${add.length}명 가져옴` + (upd.length ? ` · ${upd.length}명 번호/이름 맞춤` : ""));
   } catch (e) { toast("가져오기 실패"); }
 });
 
@@ -428,12 +451,13 @@ $("#addPay").addEventListener("click", () => {
 function payRow(e, i){
   const today = kst(), d = dueOf(e), paid = e.status === "paid";
   const sv = () => save("ledger", e);
-  const lab = el("span", { class: paid ? "y" : "n" }, paid ? "입금" : "미입금");
+  const dueTxt = e.payType === "후불" ? "후불" : "미입금";
+  const lab = el("span", { class: paid ? "y" : e.payType === "후불" ? "w" : "n" }, paid ? "입금" : dueTxt);
   const late = !paid && d && d < today ? Math.round((Date.parse(today) - Date.parse(d)) / 864e5) : 0;
   const memo = textCell(() => e.memo, v => { e.memo = v; sv(); }, { placeholder: late ? `${late}일 지남` : "" });
   return el("tr", { "data-id": e.id, class: paid ? "" : "due" },
     el("td", { class:"num" }, i + 1),
-    el("td", null, textCell(() => e.no, v => { e.no = v.trim(); sv(); }, { class:"n", style:"text-align:center" })),
+    el("td", null, textCell(() => noLabel(e), v => { const m = v.trim().match(/^(\d+)\s*[-–]\s*(\d+)$/); if (m) { e.no = +m[1]; e.sub = +m[2]; } else { e.no = v.trim(); e.sub = 0; } sv(); keep(renderPay); }, { class:"n", style:"text-align:center" })),
     el("td", null, textCell(() => e.name, v => { e.name = v; sv(); }, { placeholder:"캐릭터이름" })),
     el("td", { title: late ? `${late}일 지남` : null }, textCell(() => d, v => { e.due = v; e.date = v; sv(); keep(render); }, { type:"date", class:"d" })),
     el("td", null, numCell(() => e.amount, v => { e.amount = v; sv(); paySums(); })),
@@ -442,7 +466,7 @@ function payRow(e, i){
         const on = ev.target.checked;
         e.status = on ? "paid" : "due"; e.paidAt = on ? today : ""; sv();
         ev.target.closest("tr").classList.toggle("due", !on);
-        lab.className = on ? "y" : "n"; lab.textContent = on ? "입금" : "미입금";
+        lab.className = on ? "y" : e.payType === "후불" ? "w" : "n"; lab.textContent = on ? "입금" : dueTxt;
         memo.placeholder = on || !late ? "" : `${late}일 지남`;
         paySums(); } }),
       lab)),
@@ -455,14 +479,15 @@ const payMine = () => items.filter(e => pageOf(e) === cur && secOf(e) === sec);
 function payShown(mine){
   const ql = q.toLowerCase();
   return mine.filter(e => (!fSt || (fSt === "paid" ? e.status === "paid" : e.status !== "paid"))
-      && (!ql || (e.name || "").toLowerCase().includes(ql) || String(e.no || "") === q));
+      && (!ql || (e.name || "").toLowerCase().includes(ql) || String(e.no || "") === q || noLabel(e) === q));
 }
 function paySums(){
   const mine = payMine(), list = payShown(mine), t = tot(mine);
   $("#lAll").textContent = secName(sec) + " 합계액";
   $("#sAll").textContent = won(t.all); $("#sAllN").textContent = `${mine.length}건`;
   $("#sPaid").textContent = won(t.paid); $("#sPaidN").textContent = `${t.nPaid}건`;
-  $("#sDue").textContent = won(t.due); $("#sDueN").textContent = `${t.nDue}건`;
+  $("#sDue").textContent = won(t.due); const nLater = mine.filter(e => e.status !== "paid" && e.payType === "후불").length;
+  $("#sDueN").textContent = `${t.nDue}건` + (nLater ? ` (후불 ${nLater}건 포함)` : "");
   const ft = tot(list);
   $("#tf").innerHTML = "";
   if (list.length) $("#tf").append(el("tr", null,
@@ -473,10 +498,10 @@ function paySums(){
 function renderPay(){
   $("#fSt").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === fSt));
   const mine = payMine();
-  const list = payShown(mine).sort((a, b) => dueOf(a).localeCompare(dueOf(b)) || (N(a.no) - N(b.no)) || (a.created || 0) - (b.created || 0));
+  const list = payShown(mine).sort((a, b) => { const x = noKey(a), y = noKey(b); return x[0] - y[0] || x[1] - y[1] || dueOf(a).localeCompare(dueOf(b)); });
   const tb = $("#tb"); tb.innerHTML = "";
   if (!list.length) tb.append(el("tr", { class:"empty" }, el("td", { colspan:8 },
-    mine.length ? "조건에 맞는 내역이 없습니다." : `${secName(sec)} 내역이 없습니다. '현황판에서 가져오기'나 '+ 행 추가'를 누르세요.`)));
+    mine.length ? "조건에 맞는 내역이 없습니다." : `${secName(sec)} 내역이 없습니다. '현황판에서 가져오기'를 누르면 현황판 캐릭이 1번부터 모두 들어옵니다.`)));
   list.forEach((e, i) => tb.append(payRow(e, i)));
   paySums();
 }
