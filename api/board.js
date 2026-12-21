@@ -4,7 +4,7 @@
 const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
 const TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
 const PASSWORD = process.env.BOARD_PASSWORD;
-const KEYS = { board: "gobap:board", notes: "gobap:notes", staff: "gobap:staff", ledger: "gobap:ledger", pages: "gobap:ledger-pages", expense: "gobap:expense" };
+const KEYS = { board: "gobap:board", notes: "gobap:notes", staff: "gobap:staff", ledger: "gobap:ledger", pages: "gobap:ledger-pages", expense: "gobap:expense", daily: "gobap:daily", close: "gobap:daily-close" };
 
 async function redis(cmd) {
   const r = await fetch(URL_, {
