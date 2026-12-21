@@ -44,7 +44,7 @@ main{padding:14px 16px 40px;max-width:1180px;margin:0 auto}
 .pages .add{border:1px dashed var(--line);border-bottom:0;background:transparent;color:var(--accent);border-radius:10px 10px 0 0;padding:7px 12px;font-weight:700;white-space:nowrap}
 
 /* 구역 메뉴 */
-.secs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+.secs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px}
 .secs button{border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:12px 8px;font-size:16px;font-weight:700;color:var(--muted)}
 .secs button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#04121f}
 .pageHead{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}
@@ -87,6 +87,12 @@ table.sheet{border-collapse:collapse;width:100%;min-width:720px}
 .sheet td.chk input{display:inline;width:17px;height:17px;accent-color:var(--ok);cursor:pointer}
 .sheet td.chk .y{color:var(--ok)} .sheet td.chk .n{color:var(--bad)} .sheet td.chk .w{color:var(--warn)}
 .sheet td.del{width:34px;text-align:center}
+.sheet tr.dayhd td{background:#22314f!important;font-weight:700;padding:0 10px;height:36px;border-top:2px solid #3a4f78}
+.sheet tr.dayhd td .meta{font-weight:500;color:var(--muted);margin-left:10px;font-size:13px}
+.sheet tr.dayhd td .btn{margin-left:6px}
+.sheet tr.dayhd.closed td{background:#173326!important}
+.sheet tr.locked td input{color:#b9c4d6;pointer-events:none}
+.closedTag{color:var(--ok);font-weight:700;margin-left:10px;font-size:13px}
 .sheet tfoot td{background:#1d2b45;font-weight:700;padding:0 8px;height:36px;border-top:2px solid var(--accent)}
 .sheet tfoot td.mono{text-align:right}
 .sheet .empty td{color:var(--muted);text-align:center;padding:22px 0;height:auto}
@@ -137,7 +143,8 @@ dialog .row{margin-top:16px}
   <div class="secs noprint" id="secs">
     <button data-v="ats" aria-pressed="true">ATS</button>
     <button data-v="normal">일반육성</button>
-    <button data-v="exp">지출관리</button>
+    <button data-v="exp">환전</button>
+    <button data-v="day">하루정산</button>
   </div>
 
   <!-- ATS / 일반육성 -->
@@ -165,7 +172,7 @@ dialog .row{margin-top:16px}
     </div>
   </section>
 
-  <!-- 지출관리 -->
+  <!-- 환전 -->
   <section id="vExp" class="hidden">
     <div class="sum">
       <div class="k"><div class="l">원화 합계액 (환전한 돈)</div><div class="v" id="eKrw">0원</div><div class="s" id="eKrwN"></div></div>
@@ -186,6 +193,41 @@ dialog .row{margin-top:16px}
     <div class="card">
       <h2>보관자별 보유액</h2>
       <div class="keepers" id="keepers"></div>
+    </div>
+  </section>
+  <!-- 하루정산 -->
+  <section id="vDay" class="hidden">
+    <div class="sum">
+      <div class="k"><div class="l">사용 합계</div><div class="v" id="dSpend">0원</div><div class="s" id="dSpendN"></div></div>
+      <div class="k paid"><div class="l">현재 통장잔액</div><div class="v" id="dBal">0원</div><div class="s" id="dBalS"></div></div>
+      <div class="k"><div class="l">마감</div><div class="v" id="dClosed">0일</div><div class="s" id="dClosedS"></div></div>
+    </div>
+    <div class="card">
+      <div class="tools noprint">
+        <div class="seg" id="dView"><button data-v="list" aria-pressed="true">하루 내역</button><button data-v="month">월마감 정산표</button></div>
+        <div class="grow"></div>
+        <span class="muted" style="font-size:12px" id="dHint"></span>
+      </div>
+      <div id="dList">
+        <div class="scroll">
+          <table class="sheet">
+            <thead><tr><th style="width:44px">#</th><th style="width:150px">날짜</th><th style="width:150px">통장잔액</th><th style="width:140px">금액</th><th>사용처</th><th>비고</th><th class="noprint" style="width:34px"></th></tr></thead>
+            <tbody id="dtb"></tbody>
+            <tfoot id="dtf"></tfoot>
+          </table>
+        </div>
+        <button class="addrow noprint" id="addDay">+ 오늘 내역 추가</button>
+        <div class="muted" style="font-size:12px;margin-top:8px">통장잔액을 비워 두면 바로 위 잔액에서 금액을 뺀 값이 회색으로 자동 표시됩니다. 하루가 끝나면 날짜 줄의 '마감'을 누르세요. 마감한 날은 수정이 잠기고 월마감 정산표에 들어갑니다.</div>
+      </div>
+      <div id="dMonth" class="hidden">
+        <div class="scroll">
+          <table class="sheet">
+            <thead><tr><th style="width:44px">#</th><th style="width:150px">날짜</th><th style="width:80px">건수</th><th style="width:150px">사용 합계</th><th style="width:160px">마감 통장잔액</th><th>비고</th><th style="width:130px">마감 시각</th></tr></thead>
+            <tbody id="mtb"></tbody>
+            <tfoot id="mtf"></tfoot>
+          </table>
+        </div>
+      </div>
     </div>
   </section>
 </main>
@@ -214,7 +256,7 @@ const $ = s => document.querySelector(s);
 const LS_KEY = "gobap-board-key", LS_PG = "gobap-settle-page", LS_SEC = "gobap-settle-sec";
 const ls = { get: k => { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
 let key = ls.get(LS_KEY);
-let items = [], exps = [], pages = [];
+let items = [], exps = [], pages = [], days = [], closes = [], dView = "list";
 let cur = ls.get(LS_PG), sec = ls.get(LS_SEC) || "ats", fSt = "", q = "";
 
 function kst(d = new Date()){
@@ -261,13 +303,15 @@ async function api(method, kind, body, qs = ""){
 
 async function load(){
   try {
-    const [l, e, p] = await Promise.all([api("GET", "ledger"), api("GET", "expense"), api("GET", "pages")]);
+    const [l, e, p, d, c] = await Promise.all([api("GET", "ledger"), api("GET", "expense"), api("GET", "pages"), api("GET", "daily"), api("GET", "close")]);
+    days = (d.items || []).filter(x => x && x.id);
+    closes = (c.items || []).filter(x => x && x.id);
     items = (l.items || []).filter(x => x && x.id);
     exps = (e.items || []).filter(x => x && x.id);
     pages = (p.items || []).filter(x => x && x.id);
     // 항목은 있는데 페이지가 없는 달 → 달 페이지 자동 생성
     const have = new Set(pages.map(x => x.id)), add = [];
-    for (const x of [...items, ...exps]) {
+    for (const x of [...items, ...exps, ...days]) {
       const id = pageOf(x);
       if (!have.has(id) && id.startsWith("m-")) { have.add(id); add.push({ id, name: monthName(id.slice(2)), month: id.slice(2), created: Date.now() }); }
     }
@@ -306,7 +350,7 @@ addEventListener("pagehide", () => {
 });
 async function remove(kind, x, label){
   if (!confirm(`${label} 삭제할까요?`)) return;
-  if (kind === "ledger") items = items.filter(y => y !== x); else exps = exps.filter(y => y !== x);
+  if (kind === "ledger") items = items.filter(y => y !== x); else if (kind === "daily") days = days.filter(y => y !== x); else exps = exps.filter(y => y !== x);
   render();
   try { await api("DELETE", kind, null, "id=" + encodeURIComponent(x.id)); setSync("● 저장됨"); } catch (_) { setSync("삭제 실패", "err"); }
 }
@@ -331,13 +375,17 @@ function openPageDlg(p){
 $("#pgEdit").onclick = () => openPageDlg(curPage());
 $("#pgDel").onclick = async () => {
   const p = curPage(), li = items.filter(x => pageOf(x) === cur), le = exps.filter(x => pageOf(x) === cur);
+  const ld = days.filter(x => pageOf(x) === cur), lc = closes.filter(x => x.page === cur);
   if (pages.length < 2) return toast("마지막 페이지는 지울 수 없습니다");
-  if (!confirm(`'${p.name}' 페이지를 지울까요?` + (li.length + le.length ? `\n안에 있는 정산 ${li.length}건, 지출 ${le.length}건도 함께 지워집니다.` : ""))) return;
+  if (!confirm(`'${p.name}' 페이지를 지울까요?` + (li.length + le.length + ld.length ? `\n안에 있는 정산 ${li.length}건, 환전 ${le.length}건, 하루정산 ${ld.length}건도 함께 지워집니다.` : ""))) return;
   items = items.filter(x => !li.includes(x)); exps = exps.filter(x => !le.includes(x)); pages = pages.filter(x => x !== p);
+  days = days.filter(x => !ld.includes(x)); closes = closes.filter(x => !lc.includes(x));
   cur = sortedPages().at(-1).id; render();
   try {
     await Promise.all([...li.map(x => api("DELETE", "ledger", null, "id=" + encodeURIComponent(x.id))),
       ...le.map(x => api("DELETE", "expense", null, "id=" + encodeURIComponent(x.id))),
+      ...ld.map(x => api("DELETE", "daily", null, "id=" + encodeURIComponent(x.id))),
+      ...lc.map(x => api("DELETE", "close", null, "id=" + encodeURIComponent(x.id))),
       api("DELETE", "pages", null, "id=" + encodeURIComponent(p.id))]);
     setSync("● 저장됨");
   } catch (_) { setSync("삭제 실패", "err"); }
@@ -506,7 +554,7 @@ function renderPay(){
   paySums();
 }
 
-/* ---------- 지출관리 ---------- */
+/* ---------- 환전 ---------- */
 const krwOf = x => N(x.vnd) ? Math.round(N(x.left) * N(x.krw) / N(x.vnd)) : 0;
 $("#addExp").addEventListener("click", () => {
   const prev = exps.filter(x => pageOf(x) === cur).sort((a, b) => (a.created || 0) - (b.created || 0)).at(-1);
@@ -571,6 +619,123 @@ function expSums(){
   dl.innerHTML = ""; [...new Set(exps.map(x => x.keeper).filter(Boolean))].forEach(k => dl.append(el("option", { value:k })));
 }
 
+/* ---------- 하루정산 ---------- */
+const DOW = "일월화수목금토";
+const dayLabel = ymd => { const d = new Date(ymd + "T00:00:00Z"); return `${+ymd.slice(5, 7)}월 ${+ymd.slice(8)}일 (${DOW[d.getUTCDay()]})`; };
+const closeOf = date => closes.find(c => c.page === cur && c.date === date);
+const dayMine = () => days.filter(x => pageOf(x) === cur).sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.created || 0) - (b.created || 0));
+// 통장잔액: 적힌 값이 있으면 그 값, 비어 있으면 바로 위 잔액 - 금액
+function balances(list){
+  const m = new Map(); let prev = null;
+  for (const x of list) {
+    const typed = x.bal !== "" && x.bal != null;
+    const v = typed ? N(x.bal) : prev == null ? null : prev - N(x.amount);
+    m.set(x.id, { v, auto: !typed }); if (v != null) prev = v;
+  }
+  return m;
+}
+function dayStats(list, date){
+  const rows = list.filter(x => x.date === date), bal = balances(list);
+  const last = [...rows].reverse().map(x => bal.get(x.id).v).find(v => v != null);
+  return { n: rows.length, total: rows.reduce((a, x) => a + N(x.amount), 0), bal: last ?? null };
+}
+$("#dView").addEventListener("click", ev => { const b = ev.target.closest("button"); if (!b) return; dView = b.dataset.v; renderDay(); });
+function addDayRow(date){
+  const list = dayMine();
+  const x = { id: uid(), page: cur, date, bal: "", amount: 0, use: "", note: "", created: Date.now() };
+  days.push(x); save("daily", x); renderDay();
+  const r = document.querySelector(`[data-id="${x.id}"] td:nth-child(4) input`); if (r) r.focus();
+}
+$("#addDay").addEventListener("click", () => {
+  const p = curPage(), today = kst();
+  const last = dayMine().at(-1);
+  let d = p.month && today.slice(0, 7) !== p.month ? (last ? last.date : p.month + "-01") : today;
+  if (closeOf(d)) d = today;
+  if (closeOf(d)) return toast(`${dayLabel(d)}은 마감됐습니다. 마감 취소 후 추가하세요`);
+  addDayRow(d);
+});
+function closeDay(date){
+  const s = dayStats(dayMine(), date);
+  const c = { id: cur + "|" + date, page: cur, date, n: s.n, total: s.total, bal: s.bal ?? "", note: "", closedAt: Date.now() };
+  closes.push(c); save("close", c, true); renderDay();
+  toast(`${dayLabel(date)} 마감했습니다`);
+}
+async function reopenDay(c){
+  if (!confirm(`${dayLabel(c.date)} 마감을 취소할까요? 월마감 정산표에서 빠지고 다시 수정할 수 있습니다.`)) return;
+  closes = closes.filter(x => x !== c); renderDay();
+  try { await api("DELETE", "close", null, "id=" + encodeURIComponent(c.id)); setSync("● 저장됨"); } catch (_) { setSync("저장 실패", "err"); }
+}
+function dayRow(x, i, bal, locked){
+  const sv = () => save("daily", x);
+  const b = bal.get(x.id);
+  const balIn = numCell(() => x.bal, v => { x.bal = v === 0 && !/\d/.test(balIn.value) ? "" : v; sv(); keep(renderDay); });
+  if (b.auto) { balIn.value = ""; balIn.placeholder = b.v == null ? "" : fmt(b.v); }
+  const tr = el("tr", { "data-id": x.id, class: locked ? "locked" : null },
+    el("td", { class:"num" }, i + 1),
+    el("td", null, textCell(() => x.date, v => { if (closeOf(v)) { toast("마감된 날짜로는 옮길 수 없습니다"); return keep(renderDay); } x.date = v; sv(); keep(renderDay); }, { type:"date", class:"d" })),
+    el("td", null, balIn),
+    el("td", null, numCell(() => x.amount, v => { x.amount = v; sv(); keep(renderDay); })),
+    el("td", null, textCell(() => x.use, v => { x.use = v; sv(); }, { placeholder:"사용처" })),
+    el("td", null, textCell(() => x.note, v => { x.note = v; sv(); }, { placeholder:"비고" })),
+    el("td", { class:"del noprint" }, locked ? null : el("button", { class:"btn x", type:"button", title:"삭제", onclick: () => remove("daily", x, `${x.use || "이 행"} ${won(x.amount)}`) }, "×"))
+  );
+  if (locked) tr.querySelectorAll("input").forEach(i => i.disabled = true);
+  return tr;
+}
+function renderDay(){
+  $("#dView").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === dView));
+  $("#dList").classList.toggle("hidden", dView !== "list");
+  $("#dMonth").classList.toggle("hidden", dView !== "month");
+  const list = dayMine(), bal = balances(list);
+  const dates = [...new Set(list.map(x => x.date))];
+  const closed = closes.filter(c => c.page === cur).sort((a, b) => a.date.localeCompare(b.date));
+  const total = list.reduce((a, x) => a + N(x.amount), 0);
+  const lastBal = [...list].reverse().map(x => bal.get(x.id).v).find(v => v != null);
+  $("#dSpend").textContent = won(total); $("#dSpendN").textContent = `${dates.length}일 · ${list.length}건`;
+  $("#dBal").textContent = lastBal == null ? "-" : won(lastBal); $("#dBalS").textContent = list.length ? `${dayLabel(list.at(-1).date)} 기준` : "";
+  $("#dClosed").textContent = `${closed.length}일`;
+  const open = dates.filter(d => !closeOf(d));
+  $("#dClosedS").textContent = open.length ? `마감 안 한 날 ${open.length}일` : dates.length ? "모두 마감" : "";
+  $("#dHint").textContent = dView === "month" ? "비고는 여기서 바로 적을 수 있습니다" : "";
+
+  // 하루 내역: 날짜별로 묶어서
+  const tb = $("#dtb"); tb.innerHTML = "";
+  if (!list.length) tb.append(el("tr", { class:"empty" }, el("td", { colspan:7 }, "내역이 없습니다. '+ 오늘 내역 추가'를 누르세요.")));
+  let n = 0;
+  for (const d of dates) {
+    const c = closeOf(d), s = dayStats(list, d);
+    tb.append(el("tr", { class: "dayhd" + (c ? " closed" : "") }, el("td", { colspan:7 },
+      dayLabel(d),
+      el("span", { class:"meta" }, `${s.n}건 · 사용 ${won(s.total)} · 잔액 ${s.bal == null ? "-" : won(s.bal)}`),
+      c ? el("span", { class:"closedTag" }, "✓ 마감") : null,
+      el("span", { class:"noprint" },
+        c ? el("button", { class:"btn sm", type:"button", onclick: () => reopenDay(c) }, "마감 취소")
+          : [el("button", { class:"btn sm", type:"button", onclick: () => addDayRow(d) }, "+ 추가"),
+             el("button", { class:"btn sm primary", type:"button", onclick: () => closeDay(d) }, "마감")]))));
+    for (const x of list.filter(x => x.date === d)) tb.append(dayRow(x, n++, bal, !!c));
+  }
+  $("#dtf").innerHTML = "";
+  if (list.length) $("#dtf").append(el("tr", null, el("td", { colspan:2 }, `합계 · ${list.length}건`),
+    el("td", { class:"mono" }, lastBal == null ? "" : won(lastBal)), el("td", { class:"mono" }, won(total)), el("td", { colspan:3 })));
+
+  // 월마감 정산표
+  const mt = $("#mtb"); mt.innerHTML = "";
+  if (!closed.length) mt.append(el("tr", { class:"empty" }, el("td", { colspan:7 }, "아직 마감한 날이 없습니다. '하루 내역'에서 날짜 줄의 '마감'을 누르세요.")));
+  closed.forEach((c, i) => mt.append(el("tr", { "data-id": c.id },
+    el("td", { class:"num" }, i + 1),
+    el("td", { class:"calc", style:"text-align:left;color:inherit" }, dayLabel(c.date)),
+    el("td", { class:"calc" }, `${c.n}건`),
+    el("td", { class:"calc" }, won(c.total)),
+    el("td", { class:"calc" }, c.bal === "" ? "-" : won(c.bal)),
+    el("td", null, textCell(() => c.note, v => { c.note = v; save("close", c); }, { placeholder:"비고 입력" })),
+    el("td", { class:"calc", style:"color:var(--muted);font-size:12px" }, new Date(c.closedAt).toLocaleString("ko-KR", { timeZone:"Asia/Seoul", month:"numeric", day:"numeric", hour:"2-digit", minute:"2-digit" })))));
+  $("#mtf").innerHTML = "";
+  if (closed.length) $("#mtf").append(el("tr", null, el("td", { colspan:2 }, `월 합계 · ${closed.length}일`),
+    el("td", { class:"mono" }, `${closed.reduce((a, c) => a + N(c.n), 0)}건`),
+    el("td", { class:"mono" }, won(closed.reduce((a, c) => a + N(c.total), 0))),
+    el("td", { class:"mono" }, closed.at(-1).bal === "" ? "-" : won(closed.at(-1).bal)), el("td", { colspan:2 })));
+}
+
 /* ---------- 전체 그리기 ---------- */
 function render(){
   ls.set(LS_PG, cur);
@@ -585,9 +750,10 @@ function render(){
   $("#pgName").textContent = p.name || "-";
   $("#pgMonth").textContent = p.month ? `결제월 ${monthName(p.month)}` : "";
   $("#secs").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === sec));
-  $("#vPay").classList.toggle("hidden", sec === "exp");
+  $("#vPay").classList.toggle("hidden", sec === "exp" || sec === "day");
   $("#vExp").classList.toggle("hidden", sec !== "exp");
-  if (sec === "exp") renderExp(); else renderPay();
+  $("#vDay").classList.toggle("hidden", sec !== "day");
+  if (sec === "exp") renderExp(); else if (sec === "day") renderDay(); else renderPay();
 }
 
 load();
