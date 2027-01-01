@@ -483,7 +483,8 @@ function derive(customers, today = kst()){
   const from = addMonth(today.slice(0, 7) + "-01", -1), prevM = from.slice(0, 7), add = [], fix = [];
   checks = [];
   const mk = (c, s, st) => ({ id: c.id + "|" + s, cid: c.id, no: N(c.no), sub: 0, sec: c.section === "normal" ? "normal" : "ats", name: c.name || c.char || "",
-    due: s, date: s, start: s, end: dayShift(addMonth(s), -1), billing: "month", amount: N(c.amount), status: st, payType: st === "due" && (c.payNote || "").includes("후불") ? "후불" : "",
+    due: s, date: s, start: s, end: dayShift(addMonth(s), -1), billing: "month", amount: N(c.amount), status: st, payType: st === "due" && s < today && (c.payNote || "").includes("후불") ? "후불" : "",   // 아직 안 온 결제일은 후불이어도 '받을 금액'
+
     paidAt: st === "paid" ? s : "", memo: "", src: st === "paid" ? "auto-paid" : "auto", page: "m-" + s.slice(0, 7), virt: true });
   // 그 달 정산 페이지에 이미 이 고객 줄이 있으면 새로 안 만듦 (12월 페이지에 1월 날짜로 남은 줄이 1월 줄을 막지 않게)
   const has = (c, s) => items.some(e => e.cid === c.id && monthOf(e) === s.slice(0, 7));
@@ -537,9 +538,9 @@ function derive(customers, today = kst()){
 }
 // 저장할 때는 화면 표시용 값(virt·miss)을 빼고
 const plain = x => { const o = { ...x }; delete o.virt; delete o.miss; return o; };
-const isFuture = e => e.status !== "paid" && e.status !== "free" && !e.payType && (e.start || dueOf(e) || "") > kst();
-// 아직 사용기간이 시작 안 한 줄은 미입금이 아니라 '예정'
-const isPlan = e => e.status !== "paid" && e.status !== "free" && !e.payType && (e.start || dueOf(e) || "") > kst();
+const isFuture = e => e.status !== "paid" && e.status !== "free" && !e.payType && (e.start || dueOf(e) || "") >= kst();
+// 결제일이 오늘이거나 아직 안 온 줄은 미입금이 아니라 '받을 금액' (결제일 다음 날부터 미입금)
+const isPlan = e => e.status !== "paid" && e.status !== "free" && !e.payType && (e.start || dueOf(e) || "") >= kst();
 const unpaid = e => e.status !== "paid" && e.status !== "free" && !isPlan(e);
 // 같은 고객의 다른 달 입금·미입금 ("12월 입금 · 1월 미입금 · 전체 600,000원")
 function monthsNote(e){
