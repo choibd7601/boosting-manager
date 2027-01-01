@@ -59,6 +59,13 @@ main{padding:14px 16px 40px;max-width:1180px;margin:0 auto}
 .sheet td.chk small{display:block;width:100%;color:var(--muted);font-size:10.5px;font-family:var(--mono)}
 .sheet td.chk small.late{color:var(--warn)}
 
+.msum{padding:0;margin-bottom:14px;overflow-x:auto}
+.msum table{width:100%;border-collapse:collapse;min-width:560px}
+.msum th,.msum td{padding:8px 12px;border-bottom:1px solid var(--line);text-align:right;font-family:var(--mono);white-space:nowrap}
+.msum th{font-family:var(--f);font-size:12px;color:var(--muted);font-weight:700;background:var(--panel2)}
+.msum td:first-child,.msum th:first-child{text-align:left;font-family:var(--f);font-weight:700}
+.msum tr:last-child td{border-bottom:0;background:var(--panel2);font-weight:700}
+.msum tr.on td:first-child{color:var(--accent)}
 .sum{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px}
 .sum .k{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 16px}
 .sum .k .l{font-size:13px;color:var(--muted);font-weight:700}
@@ -158,6 +165,8 @@ dialog .row{margin-top:16px}
     <button class="btn sm noprint" id="pgEdit">페이지 이름 바꾸기</button>
     <button class="btn sm noprint" id="pgDel">페이지 삭제</button>
   </div>
+
+  <div class="card msum" id="mSum"></div>
 
   <div class="secs noprint" id="secs">
     <button data-v="ats" aria-pressed="true">ATS</button>
@@ -684,6 +693,7 @@ function payShown(mine){
 }
 function paySums(){
   const mine = payMine(), list = payShown(mine), t = tot(mine);
+  renderMonthSum();
   $("#lAll").textContent = secName(sec) + " 전체 금액";
   $("#sAll").textContent = won(t.all); $("#sAllN").textContent = `${mine.length}건` + (t.nFree ? ` · 무상 아이템 수입 ${t.nFree}명` : "") + (t.nPlan ? ` · 예정 ${won(t.plan)} (${t.nPlan}건)` : "");
   $("#sPaid").textContent = won(t.paid); $("#sPaidN").textContent = `${t.nPaid}건`;
@@ -904,6 +914,19 @@ function renderDay(){
 }
 
 /* ---------- 전체 그리기 ---------- */
+// 이 달 ATS · 일반육성 · 합계: 전체 금액 / 입금 / 미입금 (+ 예정·무상)
+function renderMonthSum(){
+  const rows = [["ATS", "ats"], ["일반육성", "normal"]].map(([l, k]) => [l, k, tot(items.filter(e => pageOf(e) === cur && secOf(e) === k))]);
+  const all = tot(items.filter(e => pageOf(e) === cur));
+  const c = (v, cls, n) => el("td", { class: cls }, won(v), n != null ? el("span", { style:"color:var(--muted);font-size:11px;margin-left:4px" }, `${n}건`) : null);
+  const hasPlan = all.nPlan > 0, hasFree = all.nFree > 0;
+  $("#mSum").replaceChildren(el("table", null,
+    el("thead", null, el("tr", null, el("th", null, `${curPage().name || ""} 합계`), el("th", null, "전체 금액"), el("th", null, "입금"), el("th", null, "미입금"),
+      hasPlan ? el("th", null, "예정") : null, hasFree ? el("th", null, "무상 아이템 수입") : null)),
+    el("tbody", null, [...rows, ["합계", "", all]].map(([l, k, t]) => el("tr", { class: k && k === sec ? "on" : null },
+      el("td", null, l), c(t.all, null, t.nPaid + t.nDue + t.nPlan), c(t.paid, "ok", t.nPaid), c(t.due, "bad", t.nDue),
+      hasPlan ? c(t.plan, "warn", t.nPlan) : null, hasFree ? el("td", null, `${t.nFree}명`) : null)))));
+}
 function render(){
   ls.set(LS_PG, cur);
   const nav = $("#pages"); nav.innerHTML = "";
@@ -925,6 +948,7 @@ function render(){
   $("#vPay").classList.toggle("hidden", sec === "exp" || sec === "day");
   $("#vExp").classList.toggle("hidden", sec !== "exp");
   $("#vDay").classList.toggle("hidden", sec !== "day");
+  renderMonthSum();
   if (sec === "exp") renderExp(); else if (sec === "day") renderDay(); else renderPay();
 }
 
