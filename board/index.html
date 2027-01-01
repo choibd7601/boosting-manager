@@ -325,6 +325,8 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 </dialog>
 
 <script>
+// 삭제는 한 번 더 확인
+function confirmDel(msg){ return confirm(msg) && confirm("정말 삭제할까요?\n삭제하면 되돌릴 수 없습니다."); }
 "use strict";
 const LS_DATA = "gobap-board-v1", LS_KEY = "gobap-board-key", LS_SHIFT = "gobap-shift", LS_VIEW = "gobap-view", LS_NOTES = "gobap-notes-v1", LS_STAFF = "gobap-staff-v1";
 let staff = [];          // { id, name, shift }
@@ -554,7 +556,7 @@ function card(c, s){
           el("span", { class:"tag " + (r.repeat==="daily"?"all":"once") }, r.repeat==="daily"?"매일":"1회"),
           dn && r.by ? el("span", { class:"by" }, r.by + " 완료") : null)),
       el("button", { class:"x", title:"삭제", "aria-label": r.text + " 삭제", onclick: () => {
-        if (!confirm(`'${r.text}' 요청을 삭제할까요?`)) return;
+        if (!confirmDel(`'${r.text}' 요청을 삭제할까요?`)) return;
         c.reqs = c.reqs.filter(x => x !== r); touch(c); render();
       }}, "×")
     ));
@@ -629,7 +631,7 @@ $("#form").addEventListener("submit", () => {
 $("#cancel").addEventListener("click", () => $("#dlg").close());
 $("#delCustomer").addEventListener("click", () => {
   const c = customers.find(x => x.id === editingId); if (!c) return;
-  if (!confirm(`${c.no}번 ${c.name || ""} 고객을 삭제할까요? 요청사항도 함께 지워집니다.`)) return;
+  if (!confirmDel(`${c.no}번 ${c.name || ""} 고객을 삭제할까요? 요청사항도 함께 지워집니다.`)) return;
   $("#dlg").close(); removeCustomer(c);
 });
 $("#addCustomer").addEventListener("click", () => openEdit(null));
@@ -735,7 +737,7 @@ function renderNotes(){
           saveNote(n); renderNotes();
         }}, iRead ? "확인함 ✓" : "확인했어요"),
         el("button", { type:"button", onclick: () => { n.pinned = !n.pinned; saveNote(n); renderNotes(); } }, n.pinned ? "고정 해제" : "고정"),
-        el("button", { type:"button", onclick: () => { if (confirm("이 글을 삭제할까요?")) deleteNote(n); } }, "삭제"))
+        el("button", { type:"button", onclick: () => { if (confirmDel("이 글을 삭제할까요?")) deleteNote(n); } }, "삭제"))
     ));
   }
 }
@@ -763,7 +765,7 @@ $("#notesBackup").addEventListener("click", () => { if (!notes.length) { alert("
 $("#notesClear").addEventListener("click", async () => {
   if (!notes.length) { alert("삭제할 글이 없습니다."); return; }
   const files = notes.reduce((s, n) => s + (n.files || []).length, 0);
-  if (!confirm(`게시판 글 ${notes.length}건${files ? `(첨부파일 ${files}개 포함)` : ""}을 모두 삭제합니다.\n삭제 전에 백업 파일(JSON)을 먼저 내려받습니다.\n삭제하면 되돌릴 수 없습니다. 계속할까요?`)) return;
+  if (!confirmDel(`게시판 글 ${notes.length}건${files ? `(첨부파일 ${files}개 포함)` : ""}을 모두 삭제합니다.\n삭제 전에 백업 파일(JSON)을 먼저 내려받습니다.\n삭제하면 되돌릴 수 없습니다. 계속할까요?`)) return;
   backupNotes();
   for (const n of [...notes]) await deleteNote(n);
   alert("게시판을 비웠습니다.");
@@ -889,7 +891,7 @@ function renderStaffList(){
 }
 function removeStaff(m){
   const owned = customers.filter(c => c.reqs.some(r => r.assignee === m.id));
-  if (!confirm(`${m.name} 직원을 삭제할까요?` + (owned.length ? `\n맡고 있던 요청은 '담당 없음'으로 바뀝니다.` : ""))) return;
+  if (!confirmDel(`${m.name} 직원을 삭제할까요?` + (owned.length ? `\n맡고 있던 요청은 '담당 없음'으로 바뀝니다.` : ""))) return;
   for (const c of owned) { c.reqs.forEach(r => { if (r.assignee === m.id) r.assignee = ""; }); touch(c); }
   staff = staff.filter(x => x.id !== m.id);
   if (mode === "local") ls.set(LS_STAFF, JSON.stringify(staff));

@@ -224,6 +224,24 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 .m .acts .left{margin-right:auto}
 .m p{margin:0;color:var(--muted);font-size:13px}
 .hidden{display:none!important}
+/* 입금내역 */
+.deps{display:grid;gap:6px}
+.deps .dh{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.deps .dh b{color:var(--text)}
+.deps .dh .btn{margin-left:auto;padding:4px 10px;font-size:12px}
+.deps ul{list-style:none;margin:0;padding:0;display:grid;gap:4px;max-height:180px;overflow:auto}
+.deps li{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:12.5px;cursor:pointer;background:var(--bg)}
+.deps li .dd{font-family:var(--mono);flex:none}
+.deps li .dp{flex:1;min-width:0;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.deps li .da{font-family:var(--mono);font-weight:700;flex:none}
+.deps .none{color:var(--muted);font-size:12.5px;padding:4px 0}
+.seg2{display:flex;gap:4px}
+.seg2 label{flex:1;display:flex!important;align-items:center;justify-content:center;gap:4px;border:1px solid var(--line);border-radius:9px;padding:7px 4px;color:var(--text)!important;cursor:pointer;font-size:13px}
+.seg2 input{width:auto!important;accent-color:#4da3ff}
+.seg2 label:has(input:checked){border-color:var(--accent);background:rgba(77,163,255,.12)}
+.free{flex:none;font-size:11px;font-weight:700;color:#04121f;background:#f5c542;border-radius:5px;padding:0 6px}
+.se .free{align-self:flex-start;font-size:10px;padding:0 4px}
+.lastdep{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
 
 /* 게시판 */
 .badge{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:var(--bad);color:#fff;font-size:11px;line-height:18px;text-align:center;margin-left:4px}
@@ -385,7 +403,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
     <label class="chk"><input type="checkbox" name="normalIp"> 일반아이피</label>
     <label>육성기간<input name="period" placeholder="01시 ~ 09시 / 11월19일 ~ 12월18일"></label>
     <div class="row">
-      <label>입금내역<input name="payNote" placeholder="입금완료 / 미입금"></label>
+      <label>입금 메모<input name="payNote" placeholder="입금완료 / 미입금 / 후불"></label>
       <label>휴대폰 번호<input name="phone" type="tel" inputmode="tel" placeholder="010-0000-0000" autocomplete="off"></label>
     </div>
     <div class="row">
@@ -397,10 +415,41 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
       <label>다음 결제일<input name="payDate" type="date"></label>
       <label>결제 금액(원)<input name="amount" type="number" min="0" step="1000"></label>
     </div>
+    <label class="chk"><input type="checkbox" name="freeItem"> 무상 아이템 수입 (요금 없이 아이템 수입을 가짐)</label>
+    <div class="deps" id="deps"></div>
     <label>메모<textarea name="memo" rows="4" placeholder="계정 특이사항 등"></textarea></label>
     <div class="acts">
       <button type="button" class="btn danger left" id="delCustomer">고객 삭제</button>
       <button type="button" class="btn" id="cancel">취소</button>
+      <button type="submit" class="btn primary">저장</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 입금 기록 -->
+<dialog id="depDlg">
+  <form class="m" method="dialog" id="depForm">
+    <h2 id="depTitle">입금 기록</h2>
+    <p id="depWho"></p>
+    <div class="seg2" id="depBill">
+      <label><input type="radio" name="billing" value="month" checked> 월결제</label>
+      <label><input type="radio" name="billing" value="day"> 일결제</label>
+      <label><input type="radio" name="billing" value="free"> 무상 아이템 수입</label>
+    </div>
+    <div class="row">
+      <label id="depPaidL">입금일<input name="paidAt" type="date"></label>
+      <label id="depAmtL">금액(원)<input name="amount" type="number" min="0" step="1000"></label>
+    </div>
+    <div class="row">
+      <label>사용 시작일<input name="start" type="date" required></label>
+      <label>사용 종료일<input name="end" type="date" required></label>
+    </div>
+    <p id="depHint"></p>
+    <label>메모<input name="memo" placeholder="선택"></label>
+    <label class="chk" id="depNextL"><input type="checkbox" name="next" checked> 다음 결제일을 종료일 다음 날로 바꾸기</label>
+    <div class="acts">
+      <button type="button" class="btn danger left hidden" id="depDel">삭제</button>
+      <button type="button" class="btn" id="depCancel">취소</button>
       <button type="submit" class="btn primary">저장</button>
     </div>
   </form>
@@ -451,6 +500,8 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 
 <script src="/work/calc.js"></script>
 <script>
+// 삭제는 한 번 더 확인
+function confirmDel(msg){ return confirm(msg) && confirm("정말 삭제할까요?\n삭제하면 되돌릴 수 없습니다."); }
 "use strict";
 const LS_DATA = "gobap-board-v1", LS_KEY = "gobap-board-key", LS_SHIFT = "gobap-shift", LS_VIEW = "gobap-view", LS_NOTES = "gobap-notes-v1", LS_STAFF = "gobap-staff-v1";
 let staff = [];          // { id, name, shift }
@@ -573,12 +624,107 @@ $("#pwForm").addEventListener("submit", () => {
   load();
 });
 
-// 결제 완료 → 정산 장부에 입금으로 기록 (같은 결제일의 미수 항목이 있으면 입금으로 바뀜)
-function recordPaid(c){
-  if (mode !== "server" || !c.payDate) return;
-  const e = { id: c.id + "|" + c.payDate, cid: c.id, no: c.no, sec: secOf(c), name: c.name || "", due: c.payDate,
-    date: kstParts().date, amount: Number(c.amount) || 0, status: "paid", src: "board", updated: Date.now() };
-  api("POST", { items: [e] }, "merge=1", "ledger").catch(() => setSync("정산 기록 실패", "err"));
+/* ---------- 입금내역 → 정산 ----------
+   정산 월 = 입금일과 사용 시작일 중 빠른 날의 달 (12/31 입금·1/3 시작 → 12월, 1/2 입금·12/25 시작 → 12월)
+   무상 아이템 수입은 입금일이 없으니 시작일의 달 */
+const dayShift = (ymd, n) => new Date(Date.parse(ymd) + n * 864e5).toISOString().slice(0, 10);
+const monthEnd = ymd => ymd ? dayShift(addMonth(ymd), -1) : "";
+const settleMonth = d => ([d.billing === "free" ? "" : d.paidAt, d.start].filter(Boolean).sort()[0] || kstParts().date).slice(0, 7);
+const billName = b => b === "day" ? "일결제" : b === "free" ? "무상 아이템 수입" : "월결제";
+const periodTxt = d => d.start ? `${shortDate(d.start)}~${shortDate(d.end)}` : "";
+const depLine = d => [d.billing === "free" ? "무상" : shortDate(d.paidAt) + " 입금", periodTxt(d), d.billing === "free" ? "" : won(d.amount)].filter(Boolean).join(" · ");
+// 다음 결제일부터 한 달씩, 오늘까지 시작한 기간 = 아직 안 받은 달 (정산과 같은 규칙, 지난 달부터)
+function dueMonths(c){
+  if (!c.payDate || c.freeItem) return [];
+  const today = kstParts().date, from = addMonthN(today.slice(0, 7) + "-01", -1);
+  const out = [];
+  for (let s = c.payDate, k = 0; s <= today && k < 24; s = addMonthN(c.payDate, ++k)) if (s >= from) out.push(+s.slice(5, 7) + "월");
+  return out;
+}
+const addMonthN = (ymd, n) => { const [y, m, d] = ymd.split("-").map(Number); const last = new Date(Date.UTC(y, m - 1 + n + 1, 0)).getUTCDate(); return new Date(Date.UTC(y, m - 1 + n, Math.min(d, last))).toISOString().slice(0, 10); };
+const depsOf = c => [...(c.deposits || [])].sort((a, b) => (b.paidAt || b.start || "").localeCompare(a.paidAt || a.start || ""));
+function ledgerOf(c, d){
+  const free = d.billing === "free";
+  return { id: d.lid, cid: c.id, no: c.no, sec: secOf(c), name: c.name || c.char || "", due: d.start, date: d.start,
+    start: d.start, end: d.end, paidAt: free ? "" : d.paidAt, billing: d.billing, amount: free ? 0 : Number(d.amount) || 0,
+    status: free ? "free" : "paid", payType: "", dep: d.id, page: "m-" + settleMonth(d), src: "deposit", memo: d.memo || "", updated: Date.now() };
+}
+async function syncDep(c, d){
+  if (mode !== "server") return;
+  try {
+    if (!d.lid) {   // 정산에 같은 달 미입금 줄(현황판에서 가져오기)이 있으면 그 줄을 입금으로 바꿈
+      const j = await api("GET", null, "", "ledger"), pg = "m-" + settleMonth(d);
+      const open = (j.items || []).filter(e => e && e.cid === c.id && !e.dep && e.status !== "paid" && e.status !== "free");
+      const hit = open.find(e => (e.start || e.due || e.date) === d.start) || open.find(e => (e.page || "m-" + (e.due || e.date || "").slice(0, 7)) === pg);
+      d.lid = hit ? hit.id : "dep|" + d.id; touch(c);
+    }
+    await api("POST", { items: [ledgerOf(c, d)] }, "merge=1", "ledger");
+  } catch (e) { setSync("정산 기록 실패", "err"); }
+}
+async function unsyncDep(c, d){
+  if (mode !== "server" || !d.lid) return;
+  try {
+    if (d.lid.startsWith("dep|")) await api("DELETE", null, "id=" + encodeURIComponent(d.lid), "ledger");
+    else await api("POST", { items: [{ id: d.lid, status: "due", dep: "", paidAt: "", billing: "", start: "", end: "", src: "board", updated: Date.now() }] }, "merge=1", "ledger");
+  } catch (e) { setSync("정산 기록 실패", "err"); }
+}
+let depCust = null, depEdit = null;
+function depRefresh(){
+  const f = $("#depForm"), b = f.billing.value, free = b === "free";
+  $("#depPaidL").classList.toggle("hidden", free); $("#depAmtL").classList.toggle("hidden", free);
+  f.paidAt.required = !free;
+  const d = { billing: b, paidAt: f.paidAt.value, start: f.start.value };
+  $("#depHint").textContent = f.start.value ? `정산: ${settleMonth(d).replace("-", "년 ")}월` + (free ? " (시작일 기준, 0원)" : " (입금일·시작일 중 빠른 날)") : "";
+}
+$("#depBill").addEventListener("change", () => { const f = $("#depForm"); if (f.billing.value === "month" && f.start.value) f.end.value = monthEnd(f.start.value); depRefresh(); });
+$("#depForm").start.addEventListener("change", () => { const f = $("#depForm"); if (f.billing.value !== "day" && f.start.value) f.end.value = monthEnd(f.start.value); depRefresh(); });
+$("#depForm").paidAt.addEventListener("change", depRefresh);
+function openDep(c, d){
+  depCust = c; depEdit = d || null;
+  const f = $("#depForm"), today = kstParts().date;
+  const start = d ? d.start : c.payDate || today;
+  $("#depTitle").textContent = d ? "입금내역 수정" : "입금 기록";
+  $("#depWho").textContent = `${c.no}번 ${c.name || c.char || ""}` + (c.kind ? ` · ${c.kind}` : "");
+  f.billing.value = d ? d.billing : c.freeItem ? "free" : "month";
+  f.paidAt.value = d ? d.paidAt || "" : today;
+  f.amount.value = d ? d.amount || "" : c.amount || "";
+  f.start.value = start; f.end.value = d ? d.end : monthEnd(start);
+  f.memo.value = d ? d.memo || "" : "";
+  f.next.checked = !d; $("#depNextL").classList.toggle("hidden", !!d);
+  $("#depDel").classList.toggle("hidden", !d);
+  depRefresh(); $("#depDlg").showModal();
+}
+$("#depForm").addEventListener("submit", ev => {
+  const f = $("#depForm"), c = depCust; if (!c) return;
+  if (f.end.value < f.start.value) { ev.preventDefault(); return alert("종료일이 시작일보다 빠릅니다"); }
+  const free = f.billing.value === "free";
+  const d = depEdit || { id: uid(), created: Date.now() };
+  Object.assign(d, { billing: f.billing.value, paidAt: free ? "" : f.paidAt.value, amount: free ? 0 : Number(f.amount.value) || 0,
+    start: f.start.value, end: f.end.value, memo: f.memo.value.trim() });
+  if (!depEdit) {
+    c.deposits = [...(c.deposits || []), d];
+    if (f.next.checked) { c.payDate = dayShift(d.end, 1); if ($("#dlg").open && editingId === c.id) $("#form").payDate.value = c.payDate; }
+  }
+  touch(c); render(); renderDeps(c); syncDep(c, d);
+});
+$("#depCancel").addEventListener("click", () => $("#depDlg").close());
+$("#depDel").addEventListener("click", () => {
+  const c = depCust, d = depEdit; if (!c || !d) return;
+  if (!confirmDel(`${depLine(d)} 입금내역을 삭제할까요? 정산에서도 빠집니다.`)) return;
+  c.deposits = (c.deposits || []).filter(x => x !== d);
+  touch(c); $("#depDlg").close(); render(); renderDeps(c); unsyncDep(c, d);
+});
+function renderDeps(c){
+  const box = $("#deps"); box.innerHTML = "";
+  if (!c || !customers.includes(c)) { if (!editingId) box.append(el("div", { class:"none" }, "입금내역은 고객을 저장한 뒤 기록할 수 있습니다.")); return; }
+  const list = depsOf(c);
+  box.append(el("div", { class:"dh" }, el("b", null, "입금내역"), `${list.length}건`,
+    el("button", { class:"btn", type:"button", onclick: () => openDep(c) }, "+ 입금 기록")));
+  if (!list.length) return box.append(el("div", { class:"none" }, "아직 기록이 없습니다. '결제 완료'나 '+ 입금 기록'으로 남기면 정산에 들어갑니다."));
+  box.append(el("ul", null, list.map(d => el("li", { title:"눌러서 수정", onclick: () => openDep(c, d) },
+    el("span", { class:"dd" }, d.billing === "free" ? "무상" : shortDate(d.paidAt)),
+    el("span", { class:"dp" }, `${billName(d.billing)} · ${periodTxt(d)}` + (d.memo ? ` · ${d.memo}` : "")),
+    el("span", { class:"da" }, d.billing === "free" ? "0원" : won(d.amount))))));
 }
 function touch(c){
   c.updated = Date.now();
@@ -751,7 +897,8 @@ function renderMonitor(board, list, s){
         (c.hunt || c.normalIp) ? el("div", { class:"ht" }, el("span", { class:"htx" }, c.hunt || ""), c.normalIp ? el("span", { class:"nip" }, "일반IP") : null) : null,
         open.length ? el("div", { class:"msg todo" }, "▶ " + open.map(r => r.text).join(" · ")) : null,
         c.memo ? el("div", { class:"msg" }, hl(c.memo)) : null,
-        /미입금|후불/.test(c.payNote || "") ? el("span", { class:"unpaid" }, (c.payNote || "").includes("후불") ? "후불" : "미입금") : null
+        /미입금|후불/.test(c.payNote || "") ? el("span", { class:"unpaid" }, (c.payNote || "").includes("후불") ? "후불" : "미입금") : null,
+        c.freeItem ? el("span", { class:"free" }, "무상") : null
       ));
     }
     board.append(slot);
@@ -779,7 +926,7 @@ function card(c, s){
           el("span", { class:"tag " + (r.repeat==="daily"?"all":"once") }, r.repeat==="daily"?"매일":"1회"),
           dn && r.by ? el("span", { class:"by" }, r.by + " 완료") : null)),
       el("button", { class:"x", title:"삭제", "aria-label": r.text + " 삭제", onclick: () => {
-        if (!confirm(`'${r.text}' 요청을 삭제할까요?`)) return;
+        if (!confirmDel(`'${r.text}' 요청을 삭제할까요?`)) return;
         c.reqs = c.reqs.filter(x => x !== r); touch(c); render();
       }}, "×")
     ));
@@ -804,7 +951,9 @@ function card(c, s){
       el("span", { class:"c-no" }, c.no),
       el("span", { class:"c-name" }, c.name || "이름 입력"),
       el("span", { class:"c-char" }, [c.server, c.char].filter(Boolean).length ? "· " + [c.server, c.char].filter(Boolean).join(" · ") : ""),
-      /미입금|후불/.test(c.payNote || "") ? el("span", { class:"unpaid" }, (c.payNote || "").includes("후불") ? "후불" : "미입금") : null
+      /미입금|후불/.test(c.payNote || "") ? el("span", { class:"unpaid" }, (c.payNote || "").includes("후불") ? "후불" : "미입금") : null,
+      c.freeItem ? el("span", { class:"free" }, "무상 아이템 수입") : null,
+      dueMonths(c).length ? el("span", { class:"unpaid", title:"다음 결제일부터 오늘까지 시작한 기간 중 입금 안 된 달" }, dueMonths(c).join("·") + " 미입금") : null
     ),
     goalRow(c),
     (c.kind || c.period || c.hunt || c.normalIp) ? el("div", { class:"c-info" },
@@ -822,13 +971,9 @@ function card(c, s){
       el("div", { class:"c-pay" },
         el("div", null, el("div", { class:"lbl" }, "남은 결제일"), el("div", { class:"dday" }, d == null ? "-" : d === 0 ? "D-DAY" : d > 0 ? `D-${d}` : `D+${-d}`)),
         el("div", null, el("div", { class:"lbl" }, "결제일"), el("div", { class:"val" }, shortDate(c.payDate))),
-        el("div", null, el("div", { class:"lbl" }, "결제 금액"), el("div", { class:"val" }, won(c.amount))),
-        c.payDate ? el("button", { class:"paid", type:"button", onclick: () => {
-          const next = addMonth(c.payDate);
-          if (!confirm(`${c.name || c.no + "번"} 결제 완료 처리할까요?\n다음 결제일: ${next}`)) return;
-          recordPaid(c);
-          c.payDate = next; touch(c); render();
-        }}, "결제 완료") : null
+        el("div", null, el("div", { class:"lbl" }, "결제 금액"), el("div", { class:"val" }, c.freeItem ? "무상" : won(c.amount))),
+        (c.deposits || []).length ? el("div", { class:"lastdep", title:"최근 입금" }, depLine(depsOf(c)[0])) : null,
+        el("button", { class:"paid", type:"button", onclick: () => openDep(c) }, c.freeItem ? "기간 기록" : "결제 완료")
       )
     ),
     el("div", { class:"c-foot" },
@@ -852,6 +997,8 @@ function openEdit(c){
   f.memo.value = c ? c.memo || "" : "";
   for (const k of EXTRA) f[k].value = c ? c[k] || "" : "";
   f.normalIp.checked = !!(c && c.normalIp);
+  f.freeItem.checked = !!(c && c.freeItem);
+  renderDeps(c);
   $("#delCustomer").classList.toggle("hidden", !c);
   $("#dlg").showModal();
 }
@@ -864,6 +1011,7 @@ $("#form").addEventListener("submit", () => {
   c.payDate = f.payDate.value; c.amount = f.amount.value; c.memo = f.memo.value.trim();
   for (const k of EXTRA) c[k] = f[k].value.trim();
   c.normalIp = f.normalIp.checked;
+  c.freeItem = f.freeItem.checked;
   touch(c);
   if (!editingId) { const i = sorted().findIndex(x => x.id === c.id); page = Math.floor(i / PER_PAGE); $("#q").value = ""; }
   render();
@@ -871,7 +1019,7 @@ $("#form").addEventListener("submit", () => {
 $("#cancel").addEventListener("click", () => $("#dlg").close());
 $("#delCustomer").addEventListener("click", () => {
   const c = customers.find(x => x.id === editingId); if (!c) return;
-  if (!confirm(`${c.no}번 ${c.name || ""} 고객을 삭제할까요? 요청사항도 함께 지워집니다.`)) return;
+  if (!confirmDel(`${c.no}번 ${c.name || ""} 고객을 삭제할까요? 요청사항도 함께 지워집니다.`)) return;
   $("#dlg").close(); removeCustomer(c);
 });
 $("#addCustomer").addEventListener("click", () => openEdit(null));
@@ -940,7 +1088,7 @@ $("#clearSection").addEventListener("click", async () => {
   const name = sec === "normal" ? "일반육성" : "ATS";
   const list = customers.filter(c => secOf(c) === sec);
   if (!list.length) { alert(name + " 고객이 없습니다."); return; }
-  if (!confirm(`${name} 고객 ${list.length}명을 모두 삭제할까요?\n삭제 전에 백업 파일(JSON)을 먼저 내려받습니다. 삭제하면 되돌릴 수 없습니다.`)) return;
+  if (!confirmDel(`${name} 고객 ${list.length}명을 모두 삭제할까요?\n삭제 전에 백업 파일(JSON)을 먼저 내려받습니다. 삭제하면 되돌릴 수 없습니다.`)) return;
   const d = new Date(), p = x => String(x).padStart(2,"0");
   const a = el("a", { href: URL.createObjectURL(new Blob([JSON.stringify(list, null, 2)], { type:"application/json" })),
     download: `customers-${sec}-backup-${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.json` });
@@ -1094,7 +1242,7 @@ function renderNotes(){
           saveNote(n); renderNotes();
         }}, iRead ? "확인함 ✓" : "확인했어요"),
         el("button", { type:"button", onclick: () => { n.pinned = !n.pinned; saveNote(n); renderNotes(); } }, n.pinned ? "고정 해제" : "고정"),
-        el("button", { type:"button", onclick: () => { if (confirm("이 글을 삭제할까요?")) deleteNote(n); } }, "삭제"))
+        el("button", { type:"button", onclick: () => { if (confirmDel("이 글을 삭제할까요?")) deleteNote(n); } }, "삭제"))
     ));
   }
 }
@@ -1122,7 +1270,7 @@ $("#notesBackup").addEventListener("click", () => { if (!notes.length) { alert("
 $("#notesClear").addEventListener("click", async () => {
   if (!notes.length) { alert("삭제할 글이 없습니다."); return; }
   const files = notes.reduce((s, n) => s + (n.files || []).length, 0);
-  if (!confirm(`게시판 글 ${notes.length}건${files ? `(첨부파일 ${files}개 포함)` : ""}을 모두 삭제합니다.\n삭제 전에 백업 파일(JSON)을 먼저 내려받습니다.\n삭제하면 되돌릴 수 없습니다. 계속할까요?`)) return;
+  if (!confirmDel(`게시판 글 ${notes.length}건${files ? `(첨부파일 ${files}개 포함)` : ""}을 모두 삭제합니다.\n삭제 전에 백업 파일(JSON)을 먼저 내려받습니다.\n삭제하면 되돌릴 수 없습니다. 계속할까요?`)) return;
   backupNotes();
   for (const n of [...notes]) await deleteNote(n);
   alert("게시판을 비웠습니다.");
@@ -1248,7 +1396,7 @@ function renderStaffList(){
 }
 function removeStaff(m){
   const owned = customers.filter(c => c.reqs.some(r => r.assignee === m.id));
-  if (!confirm(`${m.name} 관리자를 삭제할까요?` + (owned.length ? `\n맡고 있던 요청은 '담당 없음'으로 바뀝니다.` : ""))) return;
+  if (!confirmDel(`${m.name} 관리자를 삭제할까요?` + (owned.length ? `\n맡고 있던 요청은 '담당 없음'으로 바뀝니다.` : ""))) return;
   for (const c of owned) { c.reqs.forEach(r => { if (r.assignee === m.id) r.assignee = ""; }); touch(c); }
   staff = staff.filter(x => x.id !== m.id);
   if (mode === "local") ls.set(LS_STAFF, JSON.stringify(staff));

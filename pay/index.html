@@ -190,6 +190,8 @@ dialog::backdrop{background:#0008}
 
 <script src="/work/calc.js"></script>
 <script>
+// 삭제는 한 번 더 확인
+function confirmDel(msg){ return confirm(msg) && confirm("정말 삭제할까요?\n삭제하면 되돌릴 수 없습니다."); }
 "use strict";
 const W = window.Work, KST = 7*3600e3;   // 근무 시각은 베트남 시간
 const pcShow = t => String(t || "").replace(/(?:일반|육성)\s*(\d+)번?/g, "PC $1").replace(/ATS\s*(\d+)번/g, "ATS $1");
@@ -382,7 +384,7 @@ async function saveAtt(a, prevMonth){
   loadAll();
 }
 async function delAtt(a){
-  if (!confirm(`${a.workDate} ${W.SHIFTS[a.shift].name} 근무 기록을 지울까요?`)) return;
+  if (!confirmDel(`${a.workDate} ${W.SHIFTS[a.shift].name} 근무 기록을 지울까요?`)) return;
   try { await api("attdel", { id: a.id, month: a.workDate.slice(0,7), staffId: a.staffId }); } catch(e) {}
   loadAll();
 }
@@ -399,7 +401,7 @@ $("#payForm").addEventListener("submit", async e => {
   loadAll();
 });
 async function delPay(p){
-  if (!confirm(`${TYPE[p.type]} ${W.won(p.amount)}을 지울까요?`)) return;
+  if (!confirmDel(`${TYPE[p.type]} ${W.won(p.amount)}을 지울까요?`)) return;
   try { await api("paydel", { id: p.id, month: p.date.slice(0,7) }); } catch(e) {}
   loadAll();
 }
@@ -435,7 +437,7 @@ function renderStaff(){
       try { await api("staff", { id: s.id, name: nm.value, shift: sh.value }); await api("priv", { id: s.id, loginId: lid.value, password: pw.value, active: act.checked }); setSync(nm.value + " 저장됨"); loadAll(); } catch(e) {}
     };
     const remove = async () => {
-      if (!confirm(`${s.name} 직원을 지울까요?\n지난 근무·급여 기록은 남아요.`)) return;
+      if (!confirmDel(`${s.name} 직원을 지울까요?\n지난 근무·급여 기록은 남아요.`)) return;
       try { await api("staffdel", { id: s.id }); setSync(s.name + " 삭제됨"); loadAll(); } catch(e) {}
     };
     return el("tr", {}, el("td", {}, nm), el("td", {}, sh),
