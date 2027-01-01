@@ -270,6 +270,8 @@ dialog .row{margin-top:16px}
 </dialog>
 
 <script>
+// 삭제는 한 번 더 확인
+function confirmDel(msg){ return confirm(msg) && confirm("정말 삭제할까요?\n삭제하면 되돌릴 수 없습니다."); }
 const $ = s => document.querySelector(s);
 const LS_KEY = "gobap-board-key", LS_PG = "gobap-settle-page", LS_SEC = "gobap-settle-sec";
 let booted = false;
@@ -384,7 +386,7 @@ addEventListener("pagehide", () => {
     fetch("/api/board?kind=" + kind, { method:"POST", keepalive:true, headers:{ "Content-Type":"application/json", "x-board-key": key }, body: JSON.stringify({ items:[x] }) });
 });
 async function remove(kind, x, label){
-  if (!confirm(`${label} 삭제할까요?`)) return;
+  if (!confirmDel(`${label} 삭제할까요?`)) return;
   if (kind === "ledger") items = items.filter(y => y !== x); else if (kind === "daily") days = days.filter(y => y !== x); else exps = exps.filter(y => y !== x);
   render();
   try { await api("DELETE", kind, null, "id=" + encodeURIComponent(x.id)); setSync("● 저장됨"); } catch (_) { setSync("삭제 실패", "err"); }
@@ -412,7 +414,7 @@ $("#pgDel").onclick = async () => {
   const p = curPage(), li = items.filter(x => pageOf(x) === cur), le = exps.filter(x => pageOf(x) === cur);
   const ld = days.filter(x => pageOf(x) === cur), lc = closes.filter(x => x.page === cur);
   if (pages.length < 2) return toast("마지막 페이지는 지울 수 없습니다");
-  if (!confirm(`'${p.name}' 페이지를 지울까요?` + (li.length + le.length + ld.length ? `\n안에 있는 정산 ${li.length}건, 환전 ${le.length}건, 하루정산 ${ld.length}건도 함께 지워집니다.` : ""))) return;
+  if (!confirmDel(`'${p.name}' 페이지를 지울까요?` + (li.length + le.length + ld.length ? `\n안에 있는 정산 ${li.length}건, 환전 ${le.length}건, 하루정산 ${ld.length}건도 함께 지워집니다.` : ""))) return;
   items = items.filter(x => !li.includes(x)); exps = exps.filter(x => !le.includes(x)); pages = pages.filter(x => x !== p);
   days = days.filter(x => !ld.includes(x)); closes = closes.filter(x => !lc.includes(x));
   cur = sortedPages().at(-1).id; render();
@@ -596,7 +598,7 @@ function payRow(e, i){
           placeByRule(e);
           await linkDep(e);
         } else {
-          if (e.dep && !confirm("입금을 취소할까요? 현황판 고객 입금내역에서도 지워집니다.")) { ev.target.checked = true; return; }
+          if (e.dep && !confirmDel("입금을 취소할까요? 현황판 고객 입금내역에서도 지워집니다.")) { ev.target.checked = true; return; }
           await unlinkDep(e);
           if (String(e.id).startsWith("dep|")) {   // 입금 기록으로만 생긴 줄 → 줄째 삭제
             items = items.filter(y => y !== e); render();
