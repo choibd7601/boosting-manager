@@ -337,12 +337,13 @@ async function api(method, kind, body, qs = ""){
 
 async function load(){
   try {
-    const [l, e, p, d, c] = await Promise.all([api("GET", "ledger"), api("GET", "expense"), api("GET", "pages"), api("GET", "daily"), api("GET", "close")]);
+    const [l, e, p, d, c, bd] = await Promise.all([api("GET", "ledger"), api("GET", "expense"), api("GET", "pages"), api("GET", "daily"), api("GET", "close"), api("GET", "board").catch(() => ({}))]);
     days = (d.items || []).filter(x => x && x.id);
     closes = (c.items || []).filter(x => x && x.id);
     items = (l.items || []).filter(x => x && x.id);
     exps = (e.items || []).filter(x => x && x.id);
     pages = (p.items || []).filter(x => x && x.id);
+    autoDue(bd.customers || []);
     // 항목은 있는데 페이지가 없는 달 → 달 페이지 자동 생성
     const have = new Set(pages.map(x => x.id)), add = [];
     for (const x of [...items, ...exps, ...days]) {
@@ -390,6 +391,38 @@ async function remove(kind, x, label){
   if (kind === "ledger") items = items.filter(y => y !== x); else if (kind === "daily") days = days.filter(y => y !== x); else exps = exps.filter(y => y !== x);
   render();
   try { await api("DELETE", kind, null, "id=" + encodeURIComponent(x.id)); setSync("● 저장됨"); } catch (_) { setSync("삭제 실패", "err"); }
+}
+
+/* ---------- 미입금 자동 표시 ----------
+   현황판 '다음 결제일'부터 한 달씩, 오늘까지 시작한 기간은 아직 안 받은 달 → 그 달 정산에 미입금 줄
+   (12/1~12/31 미입금이면 1월 1일에 12월·1월 둘 다 미입금). 너무 오래된 건 지난 달부터만. */
+function unpaidStarts(c, today = kst()){
+  if (!c.payDate || c.freeItem) return [];
+  const from = addMonth(today.slice(0, 7) + "-01", -1), out = [];
+  for (let s = c.payDate, k = 0; s <= today && k < 24; s = addMonth(c.payDate, ++k)) if (s >= from) out.push(s);
+  return out;
+}
+function autoDue(customers){
+  const ids = new Set(items.map(e => e.id)), add = [];
+  for (const c of customers) {
+    if (!c || !c.id || !(c.name || c.char)) continue;
+    for (const s of unpaidStarts(c)) {
+      const id = c.id + "|" + s;
+      if (ids.has(id) || items.some(e => e.cid === c.id && (e.start || dueOf(e)) === s)) continue;
+      ids.add(id);
+      add.push({ id, cid: c.id, no: N(c.no), sub: 0, sec: c.section === "normal" ? "normal" : "ats", name: c.name || c.char || "",
+        due: s, date: s, start: s, end: monthEnd(s), billing: "month", amount: N(c.amount), status: "due", payType: "",
+        memo: "", src: "auto", page: "m-" + s.slice(0, 7), updated: Date.now() });
+    }
+  }
+  if (add.length) { items.push(...add); api("POST", "ledger", { items: add }).catch(() => setSync("저장 실패", "err")); }
+}
+const unpaid = e => e.status !== "paid" && e.status !== "free";
+// 같은 고객의 다른 달 미입금 ("1월도 미입금")
+function otherDue(e){
+  if (!e.cid) return [];
+  return [...new Set(items.filter(x => x !== e && x.cid === e.cid && unpaid(x) && pageOf(x).startsWith("m-") && pageOf(x) !== pageOf(e))
+    .map(x => pageOf(x).slice(2)))].sort();
 }
 
 /* ---------- 페이지 ---------- */
@@ -586,6 +619,8 @@ function payRow(e, i){
   const pm = (curPage().month || "");
   const paidNote = paid && e.paidAt ? el("small", { class: pm && e.paidAt.slice(0, 7) > pm ? "late" : null, title: pm && e.paidAt.slice(0, 7) > pm ? "늦은 입금: 시작일이 이 달이라 이 달 정산에 들어감" : null },
     sd(e.paidAt) + " 입금") : null;
+  const others = !paid && !free ? otherDue(e) : [];
+  const otherNote = others.length ? el("small", { class:"late", title:"같은 고객의 다른 달 미입금" }, others.map(m => `${+m.slice(5)}월`).join("·") + "도 미입금") : null;
   const period = e.start && e.end
     ? el("span", { class:"per", title:"사용기간 (현황판 고객 입금내역에서 수정)" }, `${sd(e.start)}~${sd(e.end)}`, el("small", null, billName(e.billing)))
     : textCell(() => d, v => { e.due = v; e.date = v; sv(); keep(render); }, { type:"date", class:"d" });
@@ -609,7 +644,7 @@ function payRow(e, i){
           placeByRule(e);
         }
         sv(); render(); } }),
-      el("span", { class: paid ? "y" : e.payType === "후불" ? "w" : "n" }, paid ? "입금" : dueTxt), paidNote);
+      el("span", { class: paid ? "y" : e.payType === "후불" ? "w" : "n" }, paid ? "입금" : dueTxt), paidNote, otherNote);
   return el("tr", { "data-id": e.id, class: paid || free ? "" : "due" },
     el("td", { class:"num" }, i + 1),
     el("td", null, textCell(() => noLabel(e), v => { const m = v.trim().match(/^(\d+)\s*[-–]\s*(\d+)$/); if (m) { e.no = +m[1]; e.sub = +m[2]; } else { e.no = v.trim(); e.sub = 0; } sv(); keep(renderPay); }, { class:"n", style:"text-align:center" })),

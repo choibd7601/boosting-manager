@@ -633,6 +633,15 @@ const settleMonth = d => ([d.billing === "free" ? "" : d.paidAt, d.start].filter
 const billName = b => b === "day" ? "일결제" : b === "free" ? "무상 아이템 수입" : "월결제";
 const periodTxt = d => d.start ? `${shortDate(d.start)}~${shortDate(d.end)}` : "";
 const depLine = d => [d.billing === "free" ? "무상" : shortDate(d.paidAt) + " 입금", periodTxt(d), d.billing === "free" ? "" : won(d.amount)].filter(Boolean).join(" · ");
+// 다음 결제일부터 한 달씩, 오늘까지 시작한 기간 = 아직 안 받은 달 (정산과 같은 규칙, 지난 달부터)
+function dueMonths(c){
+  if (!c.payDate || c.freeItem) return [];
+  const today = kstParts().date, from = addMonthN(today.slice(0, 7) + "-01", -1);
+  const out = [];
+  for (let s = c.payDate, k = 0; s <= today && k < 24; s = addMonthN(c.payDate, ++k)) if (s >= from) out.push(+s.slice(5, 7) + "월");
+  return out;
+}
+const addMonthN = (ymd, n) => { const [y, m, d] = ymd.split("-").map(Number); const last = new Date(Date.UTC(y, m - 1 + n + 1, 0)).getUTCDate(); return new Date(Date.UTC(y, m - 1 + n, Math.min(d, last))).toISOString().slice(0, 10); };
 const depsOf = c => [...(c.deposits || [])].sort((a, b) => (b.paidAt || b.start || "").localeCompare(a.paidAt || a.start || ""));
 function ledgerOf(c, d){
   const free = d.billing === "free";
@@ -645,7 +654,8 @@ async function syncDep(c, d){
   try {
     if (!d.lid) {   // 정산에 같은 달 미입금 줄(현황판에서 가져오기)이 있으면 그 줄을 입금으로 바꿈
       const j = await api("GET", null, "", "ledger"), pg = "m-" + settleMonth(d);
-      const hit = (j.items || []).find(e => e && e.cid === c.id && !e.dep && e.status !== "paid" && (e.page || "m-" + (e.due || e.date || "").slice(0, 7)) === pg);
+      const open = (j.items || []).filter(e => e && e.cid === c.id && !e.dep && e.status !== "paid" && e.status !== "free");
+      const hit = open.find(e => (e.start || e.due || e.date) === d.start) || open.find(e => (e.page || "m-" + (e.due || e.date || "").slice(0, 7)) === pg);
       d.lid = hit ? hit.id : "dep|" + d.id; touch(c);
     }
     await api("POST", { items: [ledgerOf(c, d)] }, "merge=1", "ledger");
@@ -942,7 +952,8 @@ function card(c, s){
       el("span", { class:"c-name" }, c.name || "이름 입력"),
       el("span", { class:"c-char" }, [c.server, c.char].filter(Boolean).length ? "· " + [c.server, c.char].filter(Boolean).join(" · ") : ""),
       /미입금|후불/.test(c.payNote || "") ? el("span", { class:"unpaid" }, (c.payNote || "").includes("후불") ? "후불" : "미입금") : null,
-      c.freeItem ? el("span", { class:"free" }, "무상 아이템 수입") : null
+      c.freeItem ? el("span", { class:"free" }, "무상 아이템 수입") : null,
+      dueMonths(c).length ? el("span", { class:"unpaid", title:"다음 결제일부터 오늘까지 시작한 기간 중 입금 안 된 달" }, dueMonths(c).join("·") + " 미입금") : null
     ),
     goalRow(c),
     (c.kind || c.period || c.hunt || c.normalIp) ? el("div", { class:"c-info" },
