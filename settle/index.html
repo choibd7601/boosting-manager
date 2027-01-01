@@ -48,7 +48,8 @@ main{padding:14px 16px 40px;max-width:1180px;margin:0 auto}
 @media (prefers-reduced-motion:reduce){.blink{animation:none;text-decoration:underline wavy}}
 .dayBtn{background:none;border:0;color:inherit;font:inherit;font-family:var(--mono);padding:4px 8px;cursor:pointer;width:100%;text-align:left}
 .dayBtn:hover{background:var(--panel2)}
-.sheet input.autoMemo{color:var(--muted)}
+.sheet .autoMemo{color:var(--muted)}
+
 .fixBar{padding:10px 14px;margin-bottom:12px;border-color:var(--warn);display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px}
 .sum .k.dueList{cursor:pointer;text-align:left;font:inherit;color:inherit;border-color:var(--bad)}
 .sum .k.dueList .v{color:var(--bad)}
@@ -109,6 +110,7 @@ input.search{background:var(--bg);border:1px solid var(--line);border-radius:8px
 /* 엑셀 같은 표 */
 .scroll{overflow-x:auto;border:1px solid var(--grid);border-radius:8px}
 table.sheet{border-collapse:collapse;width:100%;min-width:720px}
+#vPay table.sheet{table-layout:fixed}
 .sheet th,.sheet td{border:1px solid var(--grid);padding:0;height:34px;white-space:nowrap;vertical-align:middle}
 .sheet tr > :first-child{border-left:0} .sheet tr > :last-child{border-right:0}
 .sheet thead th{background:#1d2b45;color:#c4cee0;font-size:12px;font-weight:700;padding:0 8px;text-align:center;position:sticky;top:0}
@@ -220,7 +222,7 @@ dialog .row{margin-top:16px}
       </div>
       <div class="scroll">
         <table class="sheet">
-          <thead><tr><th style="width:44px">#</th><th style="width:70px">번호</th><th>캐릭터이름</th><th style="width:112px">결제일</th><th style="width:130px">사용기간</th><th style="width:140px">결제금액</th><th style="width:120px">입금 체크</th><th>메모</th><th class="noprint" style="width:34px"></th></tr></thead>
+          <thead><tr><th style="width:40px">#</th><th style="width:56px">번호</th><th style="width:120px">캐릭터이름</th><th style="width:84px">결제일</th><th style="width:112px">사용기간</th><th style="width:100px">결제금액</th><th style="width:92px">입금 체크</th><th>메모</th><th class="noprint" style="width:34px"></th></tr></thead>
           <tbody id="tb"></tbody>
           <tfoot id="tf"></tfoot>
         </table>
@@ -780,7 +782,7 @@ function payRow(e, i){
   const late = !paid && !free && d && d < today ? Math.round((Date.parse(today) - Date.parse(d)) / 864e5) : 0;
   const mn = monthsNote(e), autoMemo = [paid && e.paidAt ? mdName(e.paidAt) + " 입금" : "", mn ? mn.textContent : ""].filter(Boolean).join(" · ");
   // 메모가 비어 있으면 자동 안내를 채워 보여 줌 (고치거나 덧붙이면 그때 저장, 사람이 쓴 메모는 그대로)
-  const memo = textCell(() => e.memo || autoMemo, v => { e.memo = v; sv(); }, { placeholder: late ? `${late}일 지남` : "", class: e.memo ? null : "autoMemo", title: e.memo ? null : "자동 안내 (고치면 메모로 저장)" });
+  const memo = textCell(() => e.memo || autoMemo, v => { e.memo = v; sv(); }, { placeholder: late ? `${late}일 지남` : "", class: e.memo ? null : "autoMemo", title: e.memo || "자동 안내 (고치면 메모로 저장)" });
   const pm = (curPage().month || "");
   const paidNote = paid && e.paidAt ? el("small", { class: pm && e.paidAt.slice(0, 7) > pm ? "late" : null, title: pm && e.paidAt.slice(0, 7) > pm ? "늦은 입금: 시작일이 이 달이라 이 달 정산에 들어감" : null },
     sd(e.paidAt) + " 입금") : null;
