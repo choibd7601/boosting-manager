@@ -42,6 +42,7 @@ main{padding:14px 16px 40px;max-width:1180px;margin:0 auto}
 .pages .pg[aria-pressed="true"]{background:var(--panel2);color:var(--text);border-color:var(--accent);box-shadow:inset 0 3px 0 var(--accent)}
 .pages .pg .paidAmt{color:var(--ok);font-family:var(--mono);font-size:11px;margin-left:6px;font-weight:600}
 .pages .pg .due{color:var(--bad);font-family:var(--mono);font-size:11px;margin-left:6px;font-weight:600}
+.pages .pg .cnt{color:var(--muted);font-size:11px;margin-left:5px}
 .pages .add{border:1px dashed var(--line);border-bottom:0;background:transparent;color:var(--accent);border-radius:10px 10px 0 0;padding:7px 12px;font-weight:700;white-space:nowrap}
 
 /* 구역 메뉴 */
@@ -149,6 +150,7 @@ dialog .row{margin-top:16px}
   <button class="btn" onclick="print()">인쇄</button>
   <a class="btn" href="/">현황판</a>
   <a class="btn" href="/customers">고객 리스트</a>
+  <button class="btn" id="diagBtn" title="저장된 정산 데이터를 읽기만 해서 보여 줍니다">데이터 점검</button>
   <span class="sync" id="sync">불러오는 중…</span>
 </header>
 <nav class="pages noprint" id="pages"></nav>
@@ -271,6 +273,13 @@ dialog .row{margin-top:16px}
   </form>
 </dialog>
 
+<dialog id="diag" style="max-width:920px;width:95vw">
+  <form method="dialog">
+    <b>데이터 점검 (읽기 전용, 아무것도 바꾸지 않음)</b>
+    <div id="diagBody" style="max-height:70vh;overflow:auto;font-size:13px;margin:10px 0"></div>
+    <div class="row"><div class="grow"></div><button class="btn" id="diagCopy" type="button">내용 복사</button><button class="btn primary" value="cancel">닫기</button></div>
+  </form>
+</dialog>
 <dialog id="pgDlg">
   <form method="dialog" id="pgForm">
     <b id="pgDlgT">새 페이지</b>
@@ -316,6 +325,16 @@ const sd = ymd => ymd ? ymd.slice(5).replace("-", ".") : "";
 const settleMonth = e => ([e.status === "free" ? "" : e.paidAt, e.start || dueOf(e)].filter(Boolean).sort()[0] || kst()).slice(0, 7);
 const billName = b => b === "day" ? "일결제" : b === "free" ? "무상" : "월결제";
 const mkPage = m => ({ id: "m-" + m, name: monthName(m), month: m, created: Date.now() });
+// 페이지의 결제월 (직접 만든 페이지는 month, 달 페이지는 id에서)
+const monthOfPage = id => { const p = pages.find(x => x.id === id); return (p && p.month) || (id && id.startsWith("m-") ? id.slice(2) : ""); };
+const monthOf = x => monthOfPage(pageOf(x));
+const pageCount = id => items.filter(x => pageOf(x) === id).length + exps.filter(x => pageOf(x) === id).length + days.filter(x => pageOf(x) === id).length;
+// 그 달의 페이지 중 데이터가 가장 많은 것 (같은 달에 직접 만든 '12월 정산'이 있으면 그쪽으로)
+function pageForMonth(m){
+  const same = pages.filter(x => (x.month || (x.id.startsWith("m-") ? x.id.slice(2) : "")) === m);
+  if (!same.length) { ensurePage("m-" + m); return "m-" + m; }
+  return same.sort((a, b) => pageCount(b.id) - pageCount(a.id) || (a.id === "m-" + m ? -1 : b.id === "m-" + m ? 1 : 0))[0].id;
+}
 function ensurePage(id){
   if (!id.startsWith("m-") || pages.some(x => x.id === id)) return;
   const pg = mkPage(id.slice(2)); pages.push(pg); save("pages", pg, true);
@@ -354,7 +373,16 @@ async function load(){
     items = (l.items || []).filter(x => x && x.id);
     exps = (e.items || []).filter(x => x && x.id);
     pages = (p.items || []).filter(x => x && x.id);
+    boardN = (bd.customers || []).length;
     autoDue(bd.customers || []);
+    // 목록에 없는 페이지를 가리키는 줄 → 화면에만 '복구된 페이지'로 보여 줌 (저장은 안 함)
+    const known = new Set(pages.map(x => x.id)), lost = new Map();
+    for (const x of [...items, ...exps, ...days]) { const id = pageOf(x); if (!known.has(id) && !id.startsWith("m-")) { if (!lost.has(id)) lost.set(id, []); lost.get(id).push(x); } }
+    for (const [id, l] of lost) {
+      const cnt = {}; for (const x of l) { const m = (dueOf(x) || x.date || "").slice(0, 7); if (m) cnt[m] = (cnt[m] || 0) + 1; }
+      const month = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0]?.[0] || "";
+      pages.push({ id, name: `복구된 페이지${month ? " " + monthName(month) : ""}`, month, created: 0, lost: true });
+    }
     // 항목은 있는데 페이지가 없는 달 → 달 페이지 자동 생성
     const have = new Set(pages.map(x => x.id)), add = [];
     for (const x of [...items, ...exps, ...days]) {
@@ -363,13 +391,12 @@ async function load(){
     }
     // 이번 달과 다음 달 페이지는 항상 있게 (1월 1일 → 1월·2월, 2월 1일 → 3월 추가)
     const now = kst().slice(0, 7), next = addMonth(now + "-01").slice(0, 7);
-    for (const m of [now, next]) if (!have.has("m-" + m)) { have.add("m-" + m); add.push(mkPage(m)); }
+    for (const m of [now, next]) if (!have.has("m-" + m) && !pages.some(x => x.month === m)) { have.add("m-" + m); add.push(mkPage(m)); }
     if (add.length) { pages.push(...add); api("POST", "pages", { items: add }).catch(() => {}); }
     // 정산을 열면 항상 이번 달부터 (전달·다음달은 ◀ ▶ 또는 월 선택으로)
-    if (!booted) { booted = true; cur = "m-" + now; }
+    if (!booted) { booted = true; cur = pageForMonth(now); }
     if (!pages.some(x => x.id === cur)) {
-      const m = "m-" + kst().slice(0, 7);
-      cur = pages.some(x => x.id === m) ? m : sortedPages().at(-1).id;
+      cur = pageForMonth(kst().slice(0, 7));
     }
     setSync("● 저장됨");
     render();
@@ -467,6 +494,27 @@ function openPageDlg(p){
   };
   $("#pgDlg").showModal(); f.name.focus();
 }
+let boardN = 0;
+function diagHtml(){
+  const ids = new Set([...pages.map(x => x.id), ...items.map(pageOf), ...exps.map(pageOf), ...days.map(pageOf)]);
+  const S = l => l.reduce((t, x) => t + N(x.amount), 0);
+  const rows = [...ids].map(id => { const p = pages.find(x => x.id === id) || {}, li = items.filter(x => pageOf(x) === id);
+    return { id, name: p.name || "(이름 없음)", lost: p.lost || !pages.some(x => x.id === id), month: monthOfPage(id), n: li.length,
+      paid: S(li.filter(x => x.status === "paid")), due: S(li.filter(x => x.status !== "paid" && x.status !== "free")),
+      ne: exps.filter(x => pageOf(x) === id).length, nd: days.filter(x => pageOf(x) === id).length }; })
+    .sort((a, b) => (a.month || "").localeCompare(b.month || "") || b.n - a.n);
+  const byM = {}; for (const x of items) { const m = (dueOf(x) || x.date || "날짜 없음").slice(0, 7); (byM[m] = byM[m] || []).push(x); }
+  const t = (h, body) => `<table style="width:100%;border-collapse:collapse;margin-bottom:14px"><thead><tr>${h.map(x => `<th style="text-align:left;border-bottom:1px solid #ccc;padding:3px 6px">${x}</th>`).join("")}</tr></thead><tbody>${body.map(r => `<tr>${r.map(x => `<td style="border-bottom:1px solid #eee;padding:3px 6px">${x}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  const esc = v => String(v).replace(/[&<>]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;" })[c]);
+  return `<p>저장된 정산 줄 ${items.length}건 · 환전 ${exps.length}건 · 하루정산 ${days.length}건 · 페이지 ${pages.filter(x => !x.lost).length}개 · 현황판 고객 ${boardN}명</p>`
+    + "<b>페이지별</b>" + t(["페이지", "결제월", "정산 줄", "입금", "미입금·예정", "환전", "하루정산", "페이지 id"],
+      rows.map(r => [esc(r.name) + (r.lost ? " ⚠ 목록에 없던 페이지" : ""), r.month ? monthName(r.month) : "-", r.n + "건", won(r.paid), won(r.due), r.ne + "건", r.nd + "건", `<small>${esc(r.id)}</small>`]))
+    + "<b>결제일(달)별 정산 줄</b>" + t(["달", "줄", "입금", "미입금·예정", "들어 있는 페이지"],
+      Object.keys(byM).sort().map(m => { const l = byM[m]; return [m, l.length + "건", won(S(l.filter(x => x.status === "paid"))), won(S(l.filter(x => x.status !== "paid" && x.status !== "free"))),
+        esc([...new Set(l.map(x => (pages.find(p => p.id === pageOf(x)) || {}).name || pageOf(x)))].join(", "))]; }));
+}
+$("#diagBtn").onclick = () => { $("#diagBody").innerHTML = diagHtml(); $("#diag").showModal(); };
+$("#diagCopy").onclick = () => { navigator.clipboard?.writeText($("#diagBody").innerText).then(() => toast("복사했습니다")); };
 $("#pgEdit").onclick = () => openPageDlg(curPage());
 $("#pgDel").onclick = async () => {
   const p = curPage(), li = items.filter(x => pageOf(x) === cur), le = exps.filter(x => pageOf(x) === cur);
@@ -490,12 +538,11 @@ $("#mSel").addEventListener("change", ev => { cur = ev.target.value; render(); }
 // 전달·다음달: 달 페이지 순서대로 이동 (없는 달이면 만들어서 열기)
 function stepMonth(n){
   const p = curPage(), base = p.month || kst().slice(0, 7);
-  const id = "m-" + addMonth(base + "-01", n).slice(0, 7);
-  ensurePage(id); cur = id; render();
+  cur = pageForMonth(addMonth(base + "-01", n).slice(0, 7)); render();
 }
 $("#mPrev").onclick = () => stepMonth(-1);
 $("#mNext").onclick = () => stepMonth(1);
-$("#mNow").onclick = () => { const id = "m-" + kst().slice(0, 7); ensurePage(id); cur = id; render(); };
+$("#mNow").onclick = () => { cur = pageForMonth(kst().slice(0, 7)); render(); };
 
 /* ---------- 구역 메뉴 ---------- */
 $("#secs").addEventListener("click", ev => { const b = ev.target.closest("button"); if (!b) return; sec = b.dataset.v; ls.set(LS_SEC, sec); render(); });
@@ -916,12 +963,14 @@ function renderDay(){
 /* ---------- 전체 그리기 ---------- */
 // 이 달 ATS · 일반육성 · 합계: 전체 금액 / 입금 / 미입금 (+ 예정·무상)
 function renderMonthSum(){
-  const rows = [["ATS", "ats"], ["일반육성", "normal"]].map(([l, k]) => [l, k, tot(items.filter(e => pageOf(e) === cur && secOf(e) === k))]);
-  const all = tot(items.filter(e => pageOf(e) === cur));
+  const m = monthOfPage(cur), inM = e => m ? monthOf(e) === m : pageOf(e) === cur;
+  const rows = [["ATS", "ats"], ["일반육성", "normal"]].map(([l, k]) => [l, k, tot(items.filter(e => inM(e) && secOf(e) === k))]);
+  const all = tot(items.filter(inM));
+  const mPages = m ? pages.filter(x => monthOfPage(x.id) === m && items.some(e => pageOf(e) === x.id)) : [];
   const c = (v, cls, n) => el("td", { class: cls }, won(v), n != null ? el("span", { style:"color:var(--muted);font-size:11px;margin-left:4px" }, `${n}건`) : null);
   const hasPlan = all.nPlan > 0, hasFree = all.nFree > 0;
   $("#mSum").replaceChildren(el("table", null,
-    el("thead", null, el("tr", null, el("th", null, `${curPage().name || ""} 합계`), el("th", null, "전체 금액"), el("th", null, "입금"), el("th", null, "미입금"),
+    el("thead", null, el("tr", null, el("th", null, m ? `${monthName(m)} 합계` + (mPages.length > 1 ? ` (${mPages.map(x => x.name).join(" + ")})` : "") : `${curPage().name || ""} 합계`), el("th", null, "전체 금액"), el("th", null, "입금"), el("th", null, "미입금"),
       hasPlan ? el("th", null, "예정") : null, hasFree ? el("th", null, "무상 아이템 수입") : null)),
     el("tbody", null, [...rows, ["합계", "", all]].map(([l, k, t]) => el("tr", { class: k && k === sec ? "on" : null },
       el("td", null, l), c(t.all, null, t.nPaid + t.nDue + t.nPlan), c(t.paid, "ok", t.nPaid), c(t.due, "bad", t.nDue),
@@ -935,12 +984,12 @@ function render(){
     const t = tot(items.filter(e => pageOf(e) === p.id)), due = t.due;
     nav.append(el("button", { class:"pg" + (p.month && p.month < nowM ? " past" : "") + (p.id === "m-" + nowM ? " now" : ""), "aria-pressed": String(p.id === cur),
       title: t.all ? `전체 ${won(t.all)} · 입금 ${won(t.paid)} · 미입금 ${won(due)} (ATS+일반육성)` : null,
-      onclick: () => { cur = p.id; render(); }, ondblclick: () => openPageDlg(p) }, p.name,
+      onclick: () => { cur = p.id; render(); }, ondblclick: () => openPageDlg(p) }, p.name, el("span", { class:"cnt" }, `${pageCount(p.id)}건`),
       t.paid ? el("span", { class:"paidAmt" }, fmt(t.paid)) : null, due ? el("span", { class:"due" }, fmt(due)) : null));
   }
   nav.append(el("button", { class:"add", onclick: () => openPageDlg(null) }, "+ 페이지 추가"));
   const ms = $("#mSel"); ms.innerHTML = "";
-  for (const x of sortedPages().reverse()) ms.append(el("option", { value: x.id, selected: x.id === cur }, x.name + (x.id === "m-" + nowM ? " (이번 달)" : "")));
+  for (const x of sortedPages().reverse()) ms.append(el("option", { value: x.id, selected: x.id === cur }, x.name + ` · ${pageCount(x.id)}건` + (x.id === "m-" + nowM ? " (이번 달)" : "")));
   const p = curPage();
   $("#pgName").textContent = p.name || "-";
   $("#pgMonth").textContent = p.month ? `결제월 ${monthName(p.month)}` : "";
