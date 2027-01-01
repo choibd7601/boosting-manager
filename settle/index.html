@@ -359,7 +359,9 @@ const dayShift = (ymd, n) => new Date(Date.parse(ymd) + n * 864e5).toISOString()
 const monthEnd = ymd => dayShift(addMonth(ymd), -1);
 const sd = ymd => ymd ? ymd.slice(5).replace("-", ".") : "";
 // 정산 월 = 입금일과 사용 시작일 중 빠른 날의 달 (현황판과 같은 규칙)
-const settleMonth = e => ([e.status === "free" ? "" : e.paidAt, e.start || dueOf(e)].filter(Boolean).sort()[0] || kst()).slice(0, 7);
+// 후불은 실제로 받은 달의 정산에 (12월 사용분을 1월에 받으면 1월 정산)
+const settleMonth = e => e.payType === "후불" && e.status === "paid" && e.paidAt ? e.paidAt.slice(0, 7)
+  : ([e.status === "free" ? "" : e.paidAt, e.start || dueOf(e)].filter(Boolean).sort()[0] || kst()).slice(0, 7);
 const billName = b => b === "day" ? "일결제" : b === "free" ? "무상" : "월결제";
 const mkPage = m => ({ id: "m-" + m, name: monthName(m), month: m, created: Date.now() });
 // 페이지의 결제월 (직접 만든 페이지는 month, 달 페이지는 id에서)
@@ -487,7 +489,8 @@ function derive(customers, today = kst()){
 
     paidAt: st === "paid" ? s : "", memo: "", src: st === "paid" ? "auto-paid" : "auto", page: "m-" + s.slice(0, 7), virt: true });
   // 그 달 정산 페이지에 이미 이 고객 줄이 있으면 새로 안 만듦 (12월 페이지에 1월 날짜로 남은 줄이 1월 줄을 막지 않게)
-  const has = (c, s) => items.some(e => e.cid === c.id && monthOf(e) === s.slice(0, 7));
+  // 입금 줄은 사용기간 시작 달로 봄 (후불을 1월에 받아 1월 페이지로 옮긴 12월분이 1월 받을 금액을 막지 않게)
+  const has = (c, s) => items.some(e => e.cid === c.id && (e.status === "paid" && e.start ? e.start.slice(0, 7) : monthOf(e)) === s.slice(0, 7));
   const ids = new Set(allItems.map(e => e.id)), uniq = id => { let k = id, n = 2; while (ids.has(k)) k = id + "|" + n++; ids.add(k); return k; };
   // 확인 필요로 만든 줄이나 금액 없이 저장된 입금 줄: 나중에 결제일·금액이 생기면 그 줄을 채움 (메모는 그대로, 새 줄 안 만듦)
   const upgrade = (c, s, st) => {
@@ -778,7 +781,7 @@ function placeByRule(e){
   const to = "m-" + settleMonth(e);
   if (to === pageOf(e)) return;
   ensurePage(to); e.page = to;
-  toast(`${monthName(to.slice(2))} 정산으로 옮겼습니다 (입금일·시작일 중 빠른 날 기준)`);
+  toast(`${monthName(to.slice(2))} 정산으로 옮겼습니다 (${e.payType === "후불" && e.status === "paid" ? "후불은 받은 달 기준" : "입금일·시작일 중 빠른 날 기준"})`);
 }
 
 function payRow(e, i){
