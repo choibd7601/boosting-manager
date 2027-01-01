@@ -42,6 +42,7 @@ main{padding:14px 16px 40px;max-width:1180px;margin:0 auto}
 .pages .pg[aria-pressed="true"]{background:var(--panel2);color:var(--text);border-color:var(--accent);box-shadow:inset 0 3px 0 var(--accent)}
 .pages .pg .paidAmt{color:var(--ok);font-family:var(--mono);font-size:11px;margin-left:6px;font-weight:600}
 .pages .pg .due{color:var(--bad);font-family:var(--mono);font-size:11px;margin-left:6px;font-weight:600}
+.missTxt{color:var(--bad);font-weight:700;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:inline-block;max-width:100%;padding:0 6px}
 .missTag{display:inline-block;margin:2px 4px 0 0;padding:1px 6px;border-radius:5px;background:var(--bad);color:#fff;font-size:11px;font-weight:700}
 .chk{padding:10px 14px;margin-bottom:12px;border-color:var(--bad)}
 .chk b{color:var(--bad)}
@@ -174,14 +175,17 @@ dialog .row{margin-top:16px}
   </div>
 
   <div class="card msum" id="mSum"></div>
-  <div class="card chk hidden" id="chk"></div>
+
 
   <div class="secs noprint" id="secs">
     <button data-v="ats" aria-pressed="true">ATS</button>
     <button data-v="normal">일반육성</button>
     <button data-v="exp">환전</button>
     <button data-v="day">하루정산</button>
+    <button data-v="chk">확인 필요 <span id="chkN" class="due"></span></button>
   </div>
+  <!-- 확인 필요: 현황판 결제일·금액 기준에서 벗어난 고객 -->
+  <section id="vChk" class="hidden"><div class="card" style="padding:0;overflow:auto"><table class="sheet" id="chkT"></table></div></section>
 
   <!-- ATS / 일반육성 -->
   <section id="vPay">
@@ -474,7 +478,7 @@ function derive(customers, today = kst()){
       if (last > today) { why.push(`결제일 ${sd(c.payDate)} 한 달 넘게 남음`); odd = true; }
       if (c.payDate < from) why.push(`결제일 ${sd(c.payDate)} 오래 지남`);
     }
-    if (why.length) checks.push({ id: c.id, why });
+    if (why.length) checks.push({ id: c.id, no: c.no, name: c.name || c.char || "", sec: c.section === "normal" ? "normal" : "ats", payDate: c.payDate || "", amount: N(c.amount), why });
     if (!c.payDate || odd) {
       // 결제일이 없거나 이상하면: 지난달 정산 표에 번호 순서대로 줄을 넣고 빨간 표시 (메모를 적으면 그때 저장)
       if (!items.some(e => e.cid === c.id && monthOf(e) === prevM) && !add.some(e => e.cid === c.id))
@@ -770,8 +774,8 @@ function payRow(e, i){
     el("td", { class:"num" }, i + 1),
     el("td", null, textCell(() => noLabel(e), v => { const m = v.trim().match(/^(\d+)\s*[-–]\s*(\d+)$/); if (m) { e.no = +m[1]; e.sub = +m[2]; } else { e.no = v.trim(); e.sub = 0; } sv(); keep(renderPay); }, { class:"n", style:"text-align:center" })),
     el("td", null, textCell(() => e.name, v => { e.name = v; sv(); }, { placeholder:"캐릭터이름" })),
-    el("td", { title: late ? `${late}일 지남` : null }, missDate.length ? el("div", null, period, ...missDate.map(w => el("span", { class:"missTag" }, w))) : period),
-    el("td", null, free ? el("span", { class:"per", style:"text-align:right;color:var(--muted)" }, "0원") : missAmt ? el("div", null, numCell(() => e.amount, v => { e.amount = v; sv(); paySums(); }), el("span", { class:"missTag" }, "금액 없음")) : numCell(() => e.amount, v => { e.amount = v; sv(); paySums(); })),
+    el("td", { title: late ? `${late}일 지남` : null }, missDate.length ? el("span", { class:"missTxt", title: missDate.join(" · ") }, missDate.join(" · ")) : period),
+    el("td", null, free ? el("span", { class:"per", style:"text-align:right;color:var(--muted)" }, "0원") : missAmt ? el("span", { class:"missTxt", style:"display:block;text-align:right" }, "금액 없음") : numCell(() => e.amount, v => { e.amount = v; sv(); paySums(); })),
     el("td", { class:"chk" }, chk),
     el("td", null, memo),
     el("td", { class:"del noprint" }, el("button", { class:"btn x", type:"button", title:"삭제", onclick: async () => {
@@ -1027,12 +1031,19 @@ function renderMonthSum(){
       hasPlan ? c(t.plan, "warn", t.nPlan) : null, hasFree ? el("td", null, `${t.nFree}명`) : null)))));
 }
 function renderChecks(){
-  const box = $("#chk"), l = checks.filter(x => sec === "exp" || sec === "day" ? false : true);
-  box.classList.toggle("hidden", !l.length);
-  if (!l.length) return box.replaceChildren();
-  box.replaceChildren(el("b", null, `확인 필요 ${l.length}명 (현황판 결제일·금액 기준에서 벗어남)`),
-    el("ul", null, l.sort((a, b) => N(a.no) - N(b.no)).map(x => el("li", null, `${x.no ?? ""}번 ${x.name} (${x.sec === "normal" ? "일반육성" : "ATS"})`,
-      ...x.why.map(w => el("span", { class:"why" }, w))))));
+  const prevM = addMonth(kst().slice(0, 7) + "-01", -1).slice(0, 7);
+  const l = [...checks].sort((a, b) => (a.sec > b.sec ? 1 : a.sec < b.sec ? -1 : 0) || N(a.no) - N(b.no));
+  const rowOf = x => items.find(e => e.cid === x.id && e.src === "check") || items.find(e => e.cid === x.id && monthOf(e) === prevM) || items.find(e => e.cid === x.id);
+  const red = t => el("span", { class:"missTxt" }, t);
+  $("#chkT").replaceChildren(
+    el("thead", null, el("tr", null, ...["#", "번호", "캐릭터", "구역", "결제일", "금액", "확인 필요", "메모"].map(h => el("th", null, h)))),
+    el("tbody", null, l.length ? l.map((x, i) => { const e = rowOf(x);
+      return el("tr", null, el("td", { class:"num" }, i + 1), el("td", { style:"text-align:center" }, x.no ?? ""), el("td", null, x.name),
+        el("td", null, x.sec === "normal" ? "일반육성" : "ATS"),
+        el("td", null, x.payDate ? sd(x.payDate) : red("결제일 없음")), el("td", { style:"text-align:right" }, x.amount ? fmt(x.amount) : red("금액 없음")),
+        el("td", null, x.why.filter(w => w !== "결제일 없음" && w !== "금액 없음").map(red)),
+        el("td", null, e ? textCell(() => e.memo, v => { e.memo = v; save("ledger", e); }, { placeholder:"이유 입력" }) : ""));
+    }) : el("tr", null, el("td", { colspan: 8, style:"text-align:center;color:var(--muted);padding:20px" }, "확인할 고객이 없습니다"))));
 }
 function render(){
   ls.set(LS_PG, cur);
@@ -1052,11 +1063,13 @@ function render(){
   $("#pgName").textContent = p.name || "-";
   $("#pgMonth").textContent = p.month ? `결제월 ${monthName(p.month)}` : "";
   $("#secs").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === sec));
-  $("#vPay").classList.toggle("hidden", sec === "exp" || sec === "day");
+  $("#vPay").classList.toggle("hidden", sec === "exp" || sec === "day" || sec === "chk");
+  $("#vChk").classList.toggle("hidden", sec !== "chk");
+  $("#chkN").textContent = checks.length ? checks.length : "";
   $("#vExp").classList.toggle("hidden", sec !== "exp");
   $("#vDay").classList.toggle("hidden", sec !== "day");
   renderMonthSum();
-  if (sec === "exp") renderExp(); else if (sec === "day") renderDay(); else renderPay();
+  if (sec === "exp") renderExp(); else if (sec === "day") renderDay(); else if (sec === "chk") renderChecks(); else renderPay();
 }
 
 load();
