@@ -42,6 +42,7 @@ main{padding:14px 16px 40px;max-width:1180px;margin:0 auto}
 .pages .pg[aria-pressed="true"]{background:var(--panel2);color:var(--text);border-color:var(--accent);box-shadow:inset 0 3px 0 var(--accent)}
 .pages .pg .paidAmt{color:var(--ok);font-family:var(--mono);font-size:11px;margin-left:6px;font-weight:600}
 .pages .pg .due{color:var(--bad);font-family:var(--mono);font-size:11px;margin-left:6px;font-weight:600}
+.missTag{display:inline-block;margin:2px 4px 0 0;padding:1px 6px;border-radius:5px;background:var(--bad);color:#fff;font-size:11px;font-weight:700}
 .chk{padding:10px 14px;margin-bottom:12px;border-color:var(--bad)}
 .chk b{color:var(--bad)}
 .chk ul{margin:6px 0 0;padding-left:18px;font-size:13px}
@@ -453,7 +454,7 @@ function derive(customers, today = kst()){
   const mk = (c, s, st) => ({ id: c.id + "|" + s, cid: c.id, no: N(c.no), sub: 0, sec: c.section === "normal" ? "normal" : "ats", name: c.name || c.char || "",
     due: s, date: s, start: s, end: dayShift(addMonth(s), -1), billing: "month", amount: N(c.amount), status: st, payType: st === "due" && (c.payNote || "").includes("후불") ? "후불" : "",
     paidAt: st === "paid" ? s : "", memo: "", src: st === "paid" ? "auto-paid" : "auto", page: "m-" + s.slice(0, 7), virt: true });
-  const has = (c, s, st) => allItems.some(e => e.cid === c.id && ((e.start || dueOf(e)) === s || e.id === c.id + "|" + s
+  const has = (c, s, st) => items.some(e => e.cid === c.id && ((e.start || dueOf(e)) === s || e.id === c.id + "|" + s
     || monthOf(e) === s.slice(0, 7)));
   for (const c of customers) {
     if (!c || !c.id || !(c.name || c.char)) continue;
@@ -466,6 +467,12 @@ function derive(customers, today = kst()){
       if (c.payDate < from) who.why.push(`결제일 ${c.payDate}: 오래 지남 (결제일 확인)`);
     }
     if (who.why.length) checks.push(who);
+    // 결제완료인데 결제일이 없으면: 지난달 정산에 빨간 표시 줄로 남김 (저장 안 함, 0원)
+    if (!c.payDate && !c.freeItem && !isUnpaidNote(c)) {
+      const m = from.slice(0, 7);
+      if (!items.some(e => e.cid === c.id && monthOf(e) === m))
+        add.push(Object.assign(mk(c, from, "paid"), { id: c.id + "|nodate", due: "", date: "", start: "", end: "", paidAt: "", amount: N(c.amount), miss: who.why.slice() }));
+    }
     if (!c.payDate || c.freeItem) continue;
     const last = addMonth(c.payDate, -1);
     // 지난 기간: 결제완료면 입금, 입금 메모가 미입금/후불이면 미입금
@@ -476,9 +483,13 @@ function derive(customers, today = kst()){
     // 다음 결제일이 이미 지났으면 그 기간부터 미입금 (달마다)
     for (let k = 0, s = c.payDate; s <= today && k < 24; s = addMonth(c.payDate, ++k))
       if (s >= from && !has(c, s, "due")) add.push(mk(c, s, "due"));
+    // 이번 달 안에 올 결제일은 이번 달 정산에 '받을 금액'으로 (다음 달 것은 계산 안 함)
+    if (c.payDate > today && c.payDate.slice(0, 7) === today.slice(0, 7) && !has(c, c.payDate, "due")) add.push(mk(c, c.payDate, "due"));
   }
+  for (const e of add) { const w = checks.find(x => x.id === e.cid); if (w && !e.miss) e.miss = w.why.filter(x => x === "금액 없음"); }
   items.push(...add);
-  const keep = add.filter(e => e.status === "paid").map(e => { delete e.virt; e.updated = Date.now(); return e; });
+  // 받은 돈(입금 줄)은 저장해서 지난달 정산이 나중에 바뀌지 않게. 날짜나 금액이 없는 줄은 저장 안 함
+  const keep = add.filter(e => e.status === "paid" && !(e.miss && e.miss.length)).map(e => { delete e.virt; e.updated = Date.now(); return e; });
   if (keep.length) { allItems.push(...keep); api("POST", "ledger", { items: keep }).catch(() => setSync("저장 실패", "err")); }
 }
 const isFuture = e => e.status !== "paid" && e.status !== "free" && !e.payType && (e.start || dueOf(e) || "") > kst();
@@ -488,11 +499,12 @@ const unpaid = e => e.status !== "paid" && e.status !== "free" && !isPlan(e);
 // 같은 고객의 다른 달 입금·미입금 ("12월 입금 · 1월 미입금 · 전체 600,000원")
 function monthsNote(e){
   if (!e.cid || e.status === "free") return null;
-  const mine = items.filter(x => x.cid === e.cid && x.status !== "free" && pageOf(x).startsWith("m-"));
-  const others = mine.filter(x => x !== e && pageOf(x) !== pageOf(e)).sort((a, b) => pageOf(a).localeCompare(pageOf(b)));
+  const all = items.filter(x => x.cid === e.cid && x.status !== "free" && pageOf(x).startsWith("m-"));
+  const mine = all.filter(x => !isPlan(x) || x === e);
+  const others = all.filter(x => x !== e && pageOf(x) !== pageOf(e)).sort((a, b) => pageOf(a).localeCompare(pageOf(b)));
   if (!others.length) return null;
   const S = l => l.reduce((t, x) => t + N(x.amount), 0), P = mine.filter(x => x.status === "paid"), D = mine.filter(unpaid);
-  const parts = others.map(x => `${+pageOf(x).slice(7)}월 ${x.status === "paid" ? "입금" : isPlan(x) ? "예정" : "미입금"}`);
+  const parts = others.map(x => `${+pageOf(x).slice(7)}월 ${x.status === "paid" ? "입금" : isPlan(x) ? "받을 금액" : "미입금"}`);
   return el("small", { class: others.some(unpaid) ? "late" : null, title: `전체 ${won(S(mine))} · 입금 ${won(S(P))} · 미입금 ${won(S(D))}` },
     [...new Set(parts)].join(" · ") + ` · 전체 ${won(S(mine))}` + (D.length && P.length ? ` (미입금 ${won(S(D))})` : ""));
 }
@@ -711,7 +723,7 @@ function placeByRule(e){
 function payRow(e, i){
   const today = kst(), d = dueOf(e), paid = e.status === "paid", free = e.status === "free";
   const sv = () => save("ledger", e);
-  const plan = isPlan(e), dueTxt = e.payType === "후불" ? "후불" : plan ? "예정" : "미입금";
+  const plan = isPlan(e), dueTxt = e.payType === "후불" ? "후불" : plan ? "받을 금액" : "미입금";
   const late = !paid && !free && d && d < today ? Math.round((Date.parse(today) - Date.parse(d)) / 864e5) : 0;
   const memo = textCell(() => e.memo, v => { e.memo = v; sv(); }, { placeholder: late ? `${late}일 지남` : "" });
   const pm = (curPage().month || "");
@@ -745,7 +757,8 @@ function payRow(e, i){
   return el("tr", { "data-id": e.id, class: paid || free || plan ? "" : "due" },
     el("td", { class:"num" }, i + 1),
     el("td", null, textCell(() => noLabel(e), v => { const m = v.trim().match(/^(\d+)\s*[-–]\s*(\d+)$/); if (m) { e.no = +m[1]; e.sub = +m[2]; } else { e.no = v.trim(); e.sub = 0; } sv(); keep(renderPay); }, { class:"n", style:"text-align:center" })),
-    el("td", null, textCell(() => e.name, v => { e.name = v; sv(); }, { placeholder:"캐릭터이름" })),
+    el("td", null, textCell(() => e.name, v => { e.name = v; sv(); }, { placeholder:"캐릭터이름" }),
+      ...(e.miss || []).map(w => el("span", { class:"missTag" }, w))),
     el("td", { title: late ? `${late}일 지남` : null }, period),
     el("td", null, free ? el("span", { class:"per", style:"text-align:right;color:var(--muted)" }, "0원") : numCell(() => e.amount, v => { e.amount = v; sv(); paySums(); })),
     el("td", { class:"chk" }, chk),
@@ -768,7 +781,7 @@ function paySums(){
   const mine = payMine(), list = payShown(mine), t = tot(mine);
   renderMonthSum();
   $("#lAll").textContent = secName(sec) + " 전체 금액";
-  $("#sAll").textContent = won(t.all); $("#sAllN").textContent = `${mine.length}건` + (t.nFree ? ` · 무상 아이템 수입 ${t.nFree}명` : "") + (t.nPlan ? ` · 아직 안 온 결제 ${t.nPlan}건은 합계에서 뺌` : "");
+  $("#sAll").textContent = won(t.all); $("#sAllN").textContent = `${mine.length}건` + (t.nFree ? ` · 무상 아이템 수입 ${t.nFree}명` : "") + (t.nPlan ? ` · 받을 금액 ${won(t.plan)} (${t.nPlan}건, 합계 제외)` : "");
   $("#sPaid").textContent = won(t.paid); $("#sPaidN").textContent = `${t.nPaid}건`;
   $("#sDue").textContent = won(t.due); const nLater = mine.filter(e => e.status !== "paid" && e.payType === "후불").length;
   $("#sDueN").textContent = `${t.nDue}건` + (nLater ? ` (후불 ${nLater}건 포함)` : "");
@@ -994,10 +1007,10 @@ function renderMonthSum(){
   const all = tot(items.filter(inM));
   const mPages = m ? pages.filter(x => monthOfPage(x.id) === m && items.some(e => pageOf(e) === x.id)) : [];
   const c = (v, cls, n) => el("td", { class: cls }, won(v), n != null ? el("span", { style:"color:var(--muted);font-size:11px;margin-left:4px" }, `${n}건`) : null);
-  const hasPlan = false, hasFree = all.nFree > 0;
+  const hasPlan = all.nPlan > 0, hasFree = all.nFree > 0;
   $("#mSum").replaceChildren(el("table", null,
     el("thead", null, el("tr", null, el("th", null, m ? `${monthName(m)} 합계` + (mPages.length > 1 ? ` (${mPages.map(x => x.name).join(" + ")})` : "") : `${curPage().name || ""} 합계`), el("th", null, "전체 금액"), el("th", null, "입금"), el("th", null, "미입금"),
-      hasPlan ? el("th", null, "예정") : null, hasFree ? el("th", null, "무상 아이템 수입") : null)),
+      hasPlan ? el("th", null, "받을 금액 (합계 제외)") : null, hasFree ? el("th", null, "무상 아이템 수입") : null)),
     el("tbody", null, [...rows, ["합계", "", all]].map(([l, k, t]) => el("tr", { class: k && k === sec ? "on" : null },
       el("td", null, l), c(t.all, null, t.nPaid + t.nDue), c(t.paid, "ok", t.nPaid), c(t.due, "bad", t.nDue),
       hasPlan ? c(t.plan, "warn", t.nPlan) : null, hasFree ? el("td", null, `${t.nFree}명`) : null)))));
