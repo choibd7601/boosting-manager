@@ -103,6 +103,7 @@ table.sheet{border-collapse:collapse;width:100%;min-width:720px}
 .sheet tbody tr:nth-child(even) td{background:#121c2d}
 .sheet tbody tr:nth-child(even) td.num{background:#0f1726}
 .sheet tbody tr.due td:not(.num){background:rgba(255,91,91,.07)}
+.sheet tbody tr.due input.n{color:var(--bad);font-weight:700}
 .sheet tbody tr:hover td{background:#1a2740}
 .sheet td input{display:block;width:100%;height:33px;border:0;background:transparent;padding:0 8px;outline:none;min-width:0}
 .sheet td input:focus{background:#0a1c33;box-shadow:inset 0 0 0 2px var(--accent)}
@@ -798,7 +799,8 @@ function paySums(){
   // 크게: 받을 금액 (결제일이 아직 안 온 줄). 없으면 입금+미입금 전체
   $("#lAll").textContent = secName(sec) + (t.nPlan ? " 받을 금액" : " 전체 금액");
   $("#sAll").textContent = won(t.nPlan ? t.plan : t.all);
-  $("#sAllN").textContent = (t.nPlan ? `${t.nPlan}건 · 입금+미입금 ${won(t.all)} (${t.nPaid + t.nDue}건)` : `${mine.length}건`) + (t.nFree ? ` · 무상 아이템 수입 ${t.nFree}명` : "");
+  $("#sAllN").replaceChildren(t.nPlan ? `${t.nPlan}건 · 입금 ${won(t.paid)} + ` : `${mine.length}건 · 입금 ${won(t.paid)} + `,
+    el("b", { class:"bad" }, `미입금 ${won(t.due)}`), t.nPlan ? ` = ${won(t.all)}` : "", t.nFree ? ` · 무상 아이템 수입 ${t.nFree}명` : "");
   $("#sPaid").textContent = won(t.paid); $("#sPaidN").textContent = `${t.nPaid}건`;
   $("#sDue").textContent = won(t.due); const nLater = mine.filter(e => e.status !== "paid" && e.payType === "후불").length;
   $("#sDueN").textContent = `${t.nDue}건` + (nLater ? ` (후불 ${nLater}건 포함)` : "");
