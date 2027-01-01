@@ -150,6 +150,7 @@ dialog .row{margin-top:16px}
   <button class="btn" onclick="print()">인쇄</button>
   <a class="btn" href="/">현황판</a>
   <a class="btn" href="/customers">고객 리스트</a>
+  <button class="btn" id="diagBtn" title="저장된 정산 데이터를 읽기만 해서 보여 줍니다">데이터 점검</button>
   <span class="sync" id="sync">불러오는 중…</span>
 </header>
 <nav class="pages noprint" id="pages"></nav>
@@ -272,6 +273,13 @@ dialog .row{margin-top:16px}
   </form>
 </dialog>
 
+<dialog id="diag" style="max-width:920px;width:95vw">
+  <form method="dialog">
+    <b>데이터 점검 (읽기 전용, 아무것도 바꾸지 않음)</b>
+    <div id="diagBody" style="max-height:70vh;overflow:auto;font-size:13px;margin:10px 0"></div>
+    <div class="row"><div class="grow"></div><button class="btn" id="diagCopy" type="button">내용 복사</button><button class="btn primary" value="cancel">닫기</button></div>
+  </form>
+</dialog>
 <dialog id="pgDlg">
   <form method="dialog" id="pgForm">
     <b id="pgDlgT">새 페이지</b>
@@ -365,7 +373,16 @@ async function load(){
     items = (l.items || []).filter(x => x && x.id);
     exps = (e.items || []).filter(x => x && x.id);
     pages = (p.items || []).filter(x => x && x.id);
+    boardN = (bd.customers || []).length;
     autoDue(bd.customers || []);
+    // 목록에 없는 페이지를 가리키는 줄 → 화면에만 '복구된 페이지'로 보여 줌 (저장은 안 함)
+    const known = new Set(pages.map(x => x.id)), lost = new Map();
+    for (const x of [...items, ...exps, ...days]) { const id = pageOf(x); if (!known.has(id) && !id.startsWith("m-")) { if (!lost.has(id)) lost.set(id, []); lost.get(id).push(x); } }
+    for (const [id, l] of lost) {
+      const cnt = {}; for (const x of l) { const m = (dueOf(x) || x.date || "").slice(0, 7); if (m) cnt[m] = (cnt[m] || 0) + 1; }
+      const month = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0]?.[0] || "";
+      pages.push({ id, name: `복구된 페이지${month ? " " + monthName(month) : ""}`, month, created: 0, lost: true });
+    }
     // 항목은 있는데 페이지가 없는 달 → 달 페이지 자동 생성
     const have = new Set(pages.map(x => x.id)), add = [];
     for (const x of [...items, ...exps, ...days]) {
@@ -477,6 +494,27 @@ function openPageDlg(p){
   };
   $("#pgDlg").showModal(); f.name.focus();
 }
+let boardN = 0;
+function diagHtml(){
+  const ids = new Set([...pages.map(x => x.id), ...items.map(pageOf), ...exps.map(pageOf), ...days.map(pageOf)]);
+  const S = l => l.reduce((t, x) => t + N(x.amount), 0);
+  const rows = [...ids].map(id => { const p = pages.find(x => x.id === id) || {}, li = items.filter(x => pageOf(x) === id);
+    return { id, name: p.name || "(이름 없음)", lost: p.lost || !pages.some(x => x.id === id), month: monthOfPage(id), n: li.length,
+      paid: S(li.filter(x => x.status === "paid")), due: S(li.filter(x => x.status !== "paid" && x.status !== "free")),
+      ne: exps.filter(x => pageOf(x) === id).length, nd: days.filter(x => pageOf(x) === id).length }; })
+    .sort((a, b) => (a.month || "").localeCompare(b.month || "") || b.n - a.n);
+  const byM = {}; for (const x of items) { const m = (dueOf(x) || x.date || "날짜 없음").slice(0, 7); (byM[m] = byM[m] || []).push(x); }
+  const t = (h, body) => `<table style="width:100%;border-collapse:collapse;margin-bottom:14px"><thead><tr>${h.map(x => `<th style="text-align:left;border-bottom:1px solid #ccc;padding:3px 6px">${x}</th>`).join("")}</tr></thead><tbody>${body.map(r => `<tr>${r.map(x => `<td style="border-bottom:1px solid #eee;padding:3px 6px">${x}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  const esc = v => String(v).replace(/[&<>]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;" })[c]);
+  return `<p>저장된 정산 줄 ${items.length}건 · 환전 ${exps.length}건 · 하루정산 ${days.length}건 · 페이지 ${pages.filter(x => !x.lost).length}개 · 현황판 고객 ${boardN}명</p>`
+    + "<b>페이지별</b>" + t(["페이지", "결제월", "정산 줄", "입금", "미입금·예정", "환전", "하루정산", "페이지 id"],
+      rows.map(r => [esc(r.name) + (r.lost ? " ⚠ 목록에 없던 페이지" : ""), r.month ? monthName(r.month) : "-", r.n + "건", won(r.paid), won(r.due), r.ne + "건", r.nd + "건", `<small>${esc(r.id)}</small>`]))
+    + "<b>결제일(달)별 정산 줄</b>" + t(["달", "줄", "입금", "미입금·예정", "들어 있는 페이지"],
+      Object.keys(byM).sort().map(m => { const l = byM[m]; return [m, l.length + "건", won(S(l.filter(x => x.status === "paid"))), won(S(l.filter(x => x.status !== "paid" && x.status !== "free"))),
+        esc([...new Set(l.map(x => (pages.find(p => p.id === pageOf(x)) || {}).name || pageOf(x)))].join(", "))]; }));
+}
+$("#diagBtn").onclick = () => { $("#diagBody").innerHTML = diagHtml(); $("#diag").showModal(); };
+$("#diagCopy").onclick = () => { navigator.clipboard?.writeText($("#diagBody").innerText).then(() => toast("복사했습니다")); };
 $("#pgEdit").onclick = () => openPageDlg(curPage());
 $("#pgDel").onclick = async () => {
   const p = curPage(), li = items.filter(x => pageOf(x) === cur), le = exps.filter(x => pageOf(x) === cur);
