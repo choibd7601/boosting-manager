@@ -43,6 +43,9 @@ main{padding:14px 16px 40px;max-width:1180px;margin:0 auto}
 .pages .pg .paidAmt{color:var(--ok);font-family:var(--mono);font-size:11px;margin-left:6px;font-weight:600}
 .pages .pg .due{color:var(--bad);font-family:var(--mono);font-size:11px;margin-left:6px;font-weight:600}
 .missTxt{color:var(--bad);font-weight:700;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:inline-block;max-width:100%;padding:0 6px}
+.blink{animation:blink 1.2s ease-in-out infinite}
+@keyframes blink{50%{opacity:.15}}
+@media (prefers-reduced-motion:reduce){.blink{animation:none;text-decoration:underline wavy}}
 .missTag{display:inline-block;margin:2px 4px 0 0;padding:1px 6px;border-radius:5px;background:var(--bad);color:#fff;font-size:11px;font-weight:700}
 .chk{padding:10px 14px;margin-bottom:12px;border-color:var(--bad)}
 .chk b{color:var(--bad)}
@@ -778,7 +781,7 @@ function payRow(e, i){
     el("td", { class:"num" }, i + 1),
     el("td", null, textCell(() => noLabel(e), v => { const m = v.trim().match(/^(\d+)\s*[-–]\s*(\d+)$/); if (m) { e.no = +m[1]; e.sub = +m[2]; } else { e.no = v.trim(); e.sub = 0; } sv(); keep(renderPay); }, { class:"n", style:"text-align:center" })),
     el("td", null, textCell(() => e.name, v => { e.name = v; sv(); }, { placeholder:"캐릭터이름" })),
-    el("td", { title: late ? `${late}일 지남` : null }, missDate.length ? el("span", { class:"missTxt", title: missDate.join(" · ") }, missDate.join(" · ")) : payDay),
+    el("td", { title: late ? `${late}일 지남` : null }, missDate.length ? el("span", { class:"missTxt" + (missDate.some(isOdd) ? " blink" : ""), title: missDate.join(" · ") }, missDate.join(" · ")) : payDay),
     el("td", null, period),
     el("td", null, free ? el("span", { class:"per", style:"text-align:right;color:var(--muted)" }, "0원") : missAmt ? el("span", { class:"missTxt", style:"display:block;text-align:right" }, "금액 없음") : numCell(() => e.amount, v => { e.amount = v; sv(); paySums(); })),
     el("td", { class:"chk" }, chk),
@@ -1038,6 +1041,8 @@ function renderMonthSum(){
       el("td", null, l), c(t.all, null, t.nPaid + t.nDue), c(t.paid, "ok", t.nPaid), c(t.due, "bad", t.nDue),
       hasPlan ? c(t.plan, "warn", t.nPlan) : null, hasFree ? el("td", null, `${t.nFree}명`) : null)))));
 }
+// 결제일이 한 달 넘게 남은 결제완료 고객: 거의 있을 수 없는 경우라 깜빡이게
+const isOdd = w => /한 달 넘게 남음/.test(w);
 function renderChecks(){
   const prevM = addMonth(kst().slice(0, 7) + "-01", -1).slice(0, 7);
   const l = [...checks].sort((a, b) => (a.sec > b.sec ? 1 : a.sec < b.sec ? -1 : 0) || N(a.no) - N(b.no));
@@ -1049,7 +1054,7 @@ function renderChecks(){
       return el("tr", null, el("td", { class:"num" }, i + 1), el("td", { style:"text-align:center" }, x.no ?? ""), el("td", null, x.name),
         el("td", null, x.sec === "normal" ? "일반육성" : "ATS"),
         el("td", null, x.payDate ? sd(x.payDate) : red("결제일 없음")), el("td", { style:"text-align:right" }, x.amount ? fmt(x.amount) : red("금액 없음")),
-        el("td", null, x.why.filter(w => w !== "결제일 없음" && w !== "금액 없음").map(red)),
+        el("td", null, x.why.filter(w => w !== "결제일 없음" && w !== "금액 없음").map(w => isOdd(w) ? el("span", { class:"missTxt blink" }, w) : red(w))),
         el("td", null, e ? textCell(() => e.memo, v => { e.memo = v; save("ledger", e); }, { placeholder:"이유 입력" }) : ""));
     }) : el("tr", null, el("td", { colspan: 8, style:"text-align:center;color:var(--muted);padding:20px" }, "확인할 고객이 없습니다"))));
 }
