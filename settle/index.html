@@ -540,7 +540,9 @@ function derive(customers, today = kst()){
 const plain = x => { const o = { ...x }; delete o.virt; delete o.miss; return o; };
 const isFuture = e => e.status !== "paid" && e.status !== "free" && !e.payType && (e.start || dueOf(e) || "") >= kst();
 // 결제일이 오늘이거나 아직 안 온 줄은 미입금이 아니라 '받을 금액' (결제일 다음 날부터 미입금)
-const isPlan = e => e.status !== "paid" && e.status !== "free" && !e.payType && (e.start || dueOf(e) || "") >= kst();
+// 후불·미입금 표시가 있어도 이번 달(이후) 페이지의 아직 안 온 결제일이면 받을 금액. 지난달 페이지의 후불·미입금은 미입금 그대로
+const isPlan = e => e.status !== "paid" && e.status !== "free" && (e.start || dueOf(e) || "") >= kst()
+  && (!e.payType || (monthOf(e) || "") >= kst().slice(0, 7));
 const unpaid = e => e.status !== "paid" && e.status !== "free" && !isPlan(e);
 // 같은 고객의 다른 달 입금·미입금 ("12월 입금 · 1월 미입금 · 전체 600,000원")
 function monthsNote(e){
