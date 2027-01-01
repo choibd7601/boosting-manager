@@ -651,7 +651,9 @@ const depLine = d => [d.billing === "free" ? "무상" : shortDate(d.paidAt) + " 
 function dueMonths(c){
   if (!c.payDate || c.freeItem) return [];
   const today = kstParts().date, from = addMonthN(today.slice(0, 7) + "-01", -1);
-  const out = [];
+  const out = [], last = addMonthN(c.payDate, -1);
+  // 결제일은 다음 결제일: 입금 메모가 미입금/후불이면 지난 기간(한 달 전부터)도 미입금
+  if (/미입금|후불/.test(c.payNote || "") && last >= from && last <= today) out.push(+last.slice(5, 7) + "월");
   for (let s = c.payDate, k = 0; s <= today && k < 24; s = addMonthN(c.payDate, ++k)) if (s >= from) out.push(+s.slice(5, 7) + "월");
   return out;
 }
@@ -952,7 +954,9 @@ function renderMonitor(board, list, s){
         open.length ? el("div", { class:"msg todo" }, "▶ " + open.map(r => r.text).join(" · ")) : null,
         c.memo ? el("div", { class:"msg" }, hl(c.memo)) : null,
         /미입금|후불/.test(c.payNote || "") ? el("span", { class:"unpaid" }, (c.payNote || "").includes("후불") ? "후불" : "미입금") : null,
-        c.freeItem ? el("span", { class:"free" }, "무상") : null
+        c.freeItem ? el("span", { class:"free" }, "무상") : null,
+        !c.payDate ? el("span", { class:"unpaid" }, "결제일 없음") : null,
+        !Number(c.amount) && !c.freeItem ? el("span", { class:"unpaid" }, "금액 없음") : null
       ));
     }
     board.append(slot);
@@ -1007,6 +1011,8 @@ function card(c, s){
       el("span", { class:"c-char" }, [c.server, c.char].filter(Boolean).length ? "· " + [c.server, c.char].filter(Boolean).join(" · ") : ""),
       /미입금|후불/.test(c.payNote || "") ? el("span", { class:"unpaid" }, (c.payNote || "").includes("후불") ? "후불" : "미입금") : null,
       c.freeItem ? el("span", { class:"free" }, "무상 아이템 수입") : null,
+      !c.payDate ? el("span", { class:"unpaid" }, "결제일 없음") : null,
+      !Number(c.amount) && !c.freeItem ? el("span", { class:"unpaid" }, "금액 없음") : null,
       dueMonths(c).length ? el("span", { class:"unpaid", title:"다음 결제일부터 오늘까지 시작한 기간 중 입금 안 된 달" }, dueMonths(c).join("·") + " 미입금") : null
     ),
     goalRow(c),
