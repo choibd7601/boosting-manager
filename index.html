@@ -225,7 +225,12 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 .m p{margin:0;color:var(--muted);font-size:13px}
 .hidden{display:none!important}
 /* 입금내역 */
-.deps{display:grid;gap:6px}
+.deps{display:grid;gap:6px;min-width:0}
+.m .row.ipdep{align-items:start}
+.m .row.ipdep .chk{padding-top:4px}
+.ipdep .deps ul{min-width:0}
+.ipdep .deps li{flex-wrap:wrap;row-gap:2px}
+.ipdep .deps li .dp{white-space:normal;order:3;flex-basis:100%}
 .deps .dh{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
 .deps .dh b{color:var(--text)}
 .deps .dh .btn{margin-left:auto;padding:4px 10px;font-size:12px}
@@ -401,7 +406,10 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
       <label>서버<input name="server" placeholder="오렌"></label>
     </div>
     <label>사냥터<input name="hunt" placeholder="버땅 심연 / 그신 2층"></label>
-    <label class="chk"><input type="checkbox" name="normalIp"> 일반아이피</label>
+    <div class="row ipdep">
+      <label class="chk"><input type="checkbox" name="normalIp"> 일반아이피</label>
+      <div class="deps" id="deps"></div>
+    </div>
     <label>육성기간<input name="period" placeholder="01시 ~ 09시 / 11월19일 ~ 12월18일"></label>
     <div class="row">
       <label>입금 메모<input name="payNote" placeholder="입금완료 / 미입금 / 후불"></label>
@@ -417,7 +425,6 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
       <label>결제 금액(원)<input name="amount" type="number" min="0" step="1000"></label>
     </div>
     <label class="chk"><input type="checkbox" name="freeItem"> 무상 아이템 수입 (요금 없이 아이템 수입을 가짐)</label>
-    <div class="deps" id="deps"></div>
     <label>메모<textarea name="memo" rows="4" placeholder="계정 특이사항 등"></textarea></label>
     <div class="acts">
       <button type="button" class="btn danger left" id="delCustomer">현황판에서 빼기</button>
@@ -649,6 +656,16 @@ function dueMonths(c){
   return out;
 }
 const addMonthN = (ymd, n) => { const [y, m, d] = ymd.split("-").map(Number); const last = new Date(Date.UTC(y, m - 1 + n + 1, 0)).getUTCDate(); return new Date(Date.UTC(y, m - 1 + n, Math.min(d, last))).toISOString().slice(0, 10); };
+// 육성기간 글자(예: 12월15일 ~ 1월14일)에서 시작일·종료일
+function periodRange(text){
+  const ds = [...(text || "").matchAll(/(\d{1,2})\s*월\s*(\d{1,2})/g)].map(x => [+x[1], +x[2]]).filter(([m, d]) => m >= 1 && m <= 12 && d >= 1 && d <= 31);
+  if (ds.length < 2) return null;
+  const start = ymdFrom(...ds[0]); let end = ymdFrom(...ds[ds.length - 1]);
+  if (end < start) end = String(+end.slice(0, 4) + 1) + end.slice(4);
+  return { start, end };
+}
+// 딱 한 달(12/15~1/14)이면 월결제, 아니면 일결제
+const billOf = (start, end) => start && end && end === monthEnd(start) ? "month" : "day";
 const depsOf = c => [...(c.deposits || [])].sort((a, b) => (b.paidAt || b.start || "").localeCompare(a.paidAt || a.start || ""));
 function ledgerOf(c, d){
   const free = d.billing === "free";
@@ -684,18 +701,23 @@ function depRefresh(){
   $("#depHint").textContent = f.start.value ? `정산: ${settleMonth(d).replace("-", "년 ")}월` + (free ? " (시작일 기준, 0원)" : " (입금일·시작일 중 빠른 날)") : "";
 }
 $("#depBill").addEventListener("change", () => { const f = $("#depForm"); if (f.billing.value === "month" && f.start.value) f.end.value = monthEnd(f.start.value); depRefresh(); });
-$("#depForm").start.addEventListener("change", () => { const f = $("#depForm"); if (f.billing.value !== "day" && f.start.value) f.end.value = monthEnd(f.start.value); depRefresh(); });
+$("#depForm").start.addEventListener("change", () => { const f = $("#depForm"); if (f.billing.value !== "day" && f.start.value) f.end.value = monthEnd(f.start.value); else if (f.billing.value === "day") f.billing.value = billOf(f.start.value, f.end.value); depRefresh(); });
 $("#depForm").paidAt.addEventListener("change", depRefresh);
+$("#depForm").end.addEventListener("change", () => { const f = $("#depForm"); if (f.billing.value !== "free") f.billing.value = billOf(f.start.value, f.end.value); depRefresh(); });
 function openDep(c, d){
   depCust = c; depEdit = d || null;
   const f = $("#depForm"), today = kstParts().date;
-  const start = d ? d.start : c.payDate || today;
+  // 새 입금: 육성기간(고객이 입력한 날짜)을 그대로 씀. 이미 기록한 기간이면 다음 결제일부터 한 달
+  const pr = periodRange(c.period), lastEnd = (depsOf(c)[0] || {}).end || "";
+  const usePr = !d && pr && pr.start > lastEnd;
+  const start = d ? d.start : usePr ? pr.start : c.payDate || today;
   $("#depTitle").textContent = d ? "입금내역 수정" : "입금 기록";
   $("#depWho").textContent = `${c.no}번 ${c.name || c.char || ""}` + (c.kind ? ` · ${c.kind}` : "");
-  f.billing.value = d ? d.billing : c.freeItem ? "free" : "month";
+  const end0 = d ? d.end : usePr ? pr.end : monthEnd(start);
+  f.billing.value = d ? d.billing : c.freeItem ? "free" : billOf(start, end0);
   f.paidAt.value = d ? d.paidAt || "" : today;
   f.amount.value = d ? d.amount || "" : c.amount || "";
-  f.start.value = start; f.end.value = d ? d.end : monthEnd(start);
+  f.start.value = start; f.end.value = end0;
   f.memo.value = d ? d.memo || "" : "";
   f.next.checked = !d; $("#depNextL").classList.toggle("hidden", !!d);
   $("#depDel").classList.toggle("hidden", !d);
