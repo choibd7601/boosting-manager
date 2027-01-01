@@ -43,6 +43,9 @@ main{padding:14px 16px 40px;max-width:1180px;margin:0 auto}
 .pages .pg .paidAmt{color:var(--ok);font-family:var(--mono);font-size:11px;margin-left:6px;font-weight:600}
 .pages .pg .due{color:var(--bad);font-family:var(--mono);font-size:11px;margin-left:6px;font-weight:600}
 .missTxt{color:var(--bad);font-weight:700;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:inline-block;max-width:100%;padding:0 6px}
+.blink{animation:blink 1.2s ease-in-out infinite}
+@keyframes blink{50%{opacity:.15}}
+@media (prefers-reduced-motion:reduce){.blink{animation:none;text-decoration:underline wavy}}
 .missTag{display:inline-block;margin:2px 4px 0 0;padding:1px 6px;border-radius:5px;background:var(--bad);color:#fff;font-size:11px;font-weight:700}
 .chk{padding:10px 14px;margin-bottom:12px;border-color:var(--bad)}
 .chk b{color:var(--bad)}
@@ -204,7 +207,7 @@ dialog .row{margin-top:16px}
       </div>
       <div class="scroll">
         <table class="sheet">
-          <thead><tr><th style="width:44px">#</th><th style="width:70px">번호</th><th>캐릭터이름</th><th style="width:150px">사용기간 · 결제일</th><th style="width:140px">결제금액</th><th style="width:120px">입금 체크</th><th>메모</th><th class="noprint" style="width:34px"></th></tr></thead>
+          <thead><tr><th style="width:44px">#</th><th style="width:70px">번호</th><th>캐릭터이름</th><th style="width:112px">결제일</th><th style="width:130px">사용기간</th><th style="width:140px">결제금액</th><th style="width:120px">입금 체크</th><th>메모</th><th class="noprint" style="width:34px"></th></tr></thead>
           <tbody id="tb"></tbody>
           <tfoot id="tf"></tfoot>
         </table>
@@ -749,6 +752,9 @@ function payRow(e, i){
   const missDate = (e.miss || []).filter(w => w !== "금액 없음"), missAmt = (e.miss || []).includes("금액 없음") && !N(e.amount);
   const period = e.start && e.end
     ? el("span", { class:"per", title:"사용기간 (현황판 고객 입금내역에서 수정)" }, `${sd(e.start)}~${sd(e.end)}`, el("small", null, billName(e.billing)))
+    : el("span", { class:"per", style:"color:var(--muted)" }, "-");
+  // 결제일: 입금한 줄은 입금일, 아니면 받을 날
+  const payDay = paid ? textCell(() => e.paidAt || e.start || d, v => { e.paidAt = v; sv(); keep(render); }, { type:"date", class:"d" })
     : textCell(() => d, v => { e.due = v; e.date = v; sv(); keep(render); }, { type:"date", class:"d" });
   const chk = free ? el("span", { class:"f" }, "무상 아이템 수입") : el("label", null,
       el("input", { type:"checkbox", checked: paid, onchange: async ev => {
@@ -775,7 +781,8 @@ function payRow(e, i){
     el("td", { class:"num" }, i + 1),
     el("td", null, textCell(() => noLabel(e), v => { const m = v.trim().match(/^(\d+)\s*[-–]\s*(\d+)$/); if (m) { e.no = +m[1]; e.sub = +m[2]; } else { e.no = v.trim(); e.sub = 0; } sv(); keep(renderPay); }, { class:"n", style:"text-align:center" })),
     el("td", null, textCell(() => e.name, v => { e.name = v; sv(); }, { placeholder:"캐릭터이름" })),
-    el("td", { title: late ? `${late}일 지남` : null }, missDate.length ? el("span", { class:"missTxt", title: missDate.join(" · ") }, missDate.join(" · ")) : period),
+    el("td", { title: late ? `${late}일 지남` : null }, missDate.length ? el("span", { class:"missTxt" + (missDate.some(isOdd) ? " blink" : ""), title: missDate.join(" · ") }, missDate.join(" · ")) : payDay),
+    el("td", null, period),
     el("td", null, free ? el("span", { class:"per", style:"text-align:right;color:var(--muted)" }, "0원") : missAmt ? el("span", { class:"missTxt", style:"display:block;text-align:right" }, "금액 없음") : numCell(() => e.amount, v => { e.amount = v; sv(); paySums(); })),
     el("td", { class:"chk" }, chk),
     el("td", null, memo),
@@ -807,7 +814,7 @@ function paySums(){
   const ft = tot(list);
   $("#tf").innerHTML = "";
   if (list.length) $("#tf").append(el("tr", null,
-    el("td", { colspan:4 }, "합계" + (list.length !== mine.length ? " (필터 적용)" : "") + ` · ${list.length}건`),
+    el("td", { colspan:5 }, "합계" + (list.length !== mine.length ? " (필터 적용)" : "") + ` · ${list.length}건`),
     el("td", { class:"mono" }, won(ft.all)),
     el("td", { colspan:3 }, el("span", { class:"ok" }, `입금 ${won(ft.paid)}`), "   ", el("span", { class:"bad" }, `미입금 ${won(ft.due)}`))));
 }
@@ -816,7 +823,7 @@ function renderPay(){
   const mine = payMine();
   const list = payShown(mine).sort((a, b) => { const x = noKey(a), y = noKey(b); return x[0] - y[0] || x[1] - y[1] || dueOf(a).localeCompare(dueOf(b)); });
   const tb = $("#tb"); tb.innerHTML = "";
-  if (!list.length) tb.append(el("tr", { class:"empty" }, el("td", { colspan:8 },
+  if (!list.length) tb.append(el("tr", { class:"empty" }, el("td", { colspan:9 },
     mine.length ? "조건에 맞는 내역이 없습니다." : `${secName(sec)} 내역이 없습니다. '현황판에서 가져오기'를 누르면 현황판 캐릭이 1번부터 모두 들어옵니다.`)));
   list.forEach((e, i) => tb.append(payRow(e, i)));
   paySums();
@@ -1034,6 +1041,8 @@ function renderMonthSum(){
       el("td", null, l), c(t.all, null, t.nPaid + t.nDue), c(t.paid, "ok", t.nPaid), c(t.due, "bad", t.nDue),
       hasPlan ? c(t.plan, "warn", t.nPlan) : null, hasFree ? el("td", null, `${t.nFree}명`) : null)))));
 }
+// 결제일이 한 달 넘게 남은 결제완료 고객: 거의 있을 수 없는 경우라 깜빡이게
+const isOdd = w => /한 달 넘게 남음/.test(w);
 function renderChecks(){
   const prevM = addMonth(kst().slice(0, 7) + "-01", -1).slice(0, 7);
   const l = [...checks].sort((a, b) => (a.sec > b.sec ? 1 : a.sec < b.sec ? -1 : 0) || N(a.no) - N(b.no));
@@ -1045,7 +1054,7 @@ function renderChecks(){
       return el("tr", null, el("td", { class:"num" }, i + 1), el("td", { style:"text-align:center" }, x.no ?? ""), el("td", null, x.name),
         el("td", null, x.sec === "normal" ? "일반육성" : "ATS"),
         el("td", null, x.payDate ? sd(x.payDate) : red("결제일 없음")), el("td", { style:"text-align:right" }, x.amount ? fmt(x.amount) : red("금액 없음")),
-        el("td", null, x.why.filter(w => w !== "결제일 없음" && w !== "금액 없음").map(red)),
+        el("td", null, x.why.filter(w => w !== "결제일 없음" && w !== "금액 없음").map(w => isOdd(w) ? el("span", { class:"missTxt blink" }, w) : red(w))),
         el("td", null, e ? textCell(() => e.memo, v => { e.memo = v; save("ledger", e); }, { placeholder:"이유 입력" }) : ""));
     }) : el("tr", null, el("td", { colspan: 8, style:"text-align:center;color:var(--muted);padding:20px" }, "확인할 고객이 없습니다"))));
 }
