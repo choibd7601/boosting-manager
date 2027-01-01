@@ -443,7 +443,8 @@ async function remove(kind, x, label){
    다음 결제일이 오늘이거나 지났는데 결제완료를 안 눌렀으면 그 기간은 미입금.
    입금 메모가 미입금/후불이면 지난 기간(결제일 한 달 전 ~)도 미입금.
    아직 안 온 결제일(1월 23일, 2월 …)은 어디에도 계산하지 않음.
-   자동 줄은 화면에서만 만들고 저장하지 않음 (줄을 고치면 그때 저장). 저장된 줄과 겹치면 저장된 줄만 보여 줌. */
+   입금 줄은 받은 돈이라 바로 저장 (다음 결제일이 넘어가거나 현황판에서 빼도 지난달 정산에 그대로 남게).
+   미입금 줄은 화면에서만 만들고 저장하지 않음 (줄을 고치면 그때 저장). 같은 고객·같은 달에 저장된 줄이 있으면 새로 안 만듦. */
 let allItems = [], checks = [];
 const isUnpaidNote = c => /미입금|후불/.test(c.payNote || "");
 function derive(customers, today = kst()){
@@ -477,6 +478,8 @@ function derive(customers, today = kst()){
       if (s >= from && !has(c, s, "due")) add.push(mk(c, s, "due"));
   }
   items.push(...add);
+  const keep = add.filter(e => e.status === "paid").map(e => { delete e.virt; e.updated = Date.now(); return e; });
+  if (keep.length) { allItems.push(...keep); api("POST", "ledger", { items: keep }).catch(() => setSync("저장 실패", "err")); }
 }
 const isFuture = e => e.status !== "paid" && e.status !== "free" && !e.payType && (e.start || dueOf(e) || "") > kst();
 // 아직 사용기간이 시작 안 한 줄은 미입금이 아니라 '예정'
