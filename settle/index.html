@@ -400,8 +400,9 @@ async function remove(kind, x, label){
    (12/1~12/31 미입금이면 1월 1일에 12월·1월 둘 다 미입금). 너무 오래된 건 지난 달부터만. */
 function unpaidStarts(c, today = kst()){
   if (!c.payDate || c.freeItem) return [];
-  const from = addMonth(today.slice(0, 7) + "-01", -1), out = [];
-  for (let s = c.payDate, k = 0; s <= today && k < 24; s = addMonth(c.payDate, ++k)) if (s >= from) out.push(s);
+  // 지난 달 1일 ~ 다음 달 말일 사이에 시작하는 기간 (다음 달 것은 '예정'으로 미리)
+  const from = addMonth(today.slice(0, 7) + "-01", -1), to = dayShift(addMonth(today.slice(0, 7) + "-01", 2), -1), out = [];
+  for (let s = c.payDate, k = 0; s <= to && k < 24; s = addMonth(c.payDate, ++k)) if (s >= from) out.push(s);
   return out;
 }
 function autoDue(customers){
@@ -419,7 +420,9 @@ function autoDue(customers){
   }
   if (add.length) { items.push(...add); api("POST", "ledger", { items: add }).catch(() => setSync("저장 실패", "err")); }
 }
-const unpaid = e => e.status !== "paid" && e.status !== "free";
+// 아직 사용기간이 시작 안 한 줄은 미입금이 아니라 '예정'
+const isPlan = e => e.status !== "paid" && e.status !== "free" && !e.payType && (e.start || dueOf(e) || "") > kst();
+const unpaid = e => e.status !== "paid" && e.status !== "free" && !isPlan(e);
 // 같은 고객의 다른 달 입금·미입금 ("12월 입금 · 1월 미입금 · 전체 600,000원")
 function monthsNote(e){
   if (!e.cid || e.status === "free") return null;
@@ -427,7 +430,7 @@ function monthsNote(e){
   const others = mine.filter(x => x !== e && pageOf(x) !== pageOf(e)).sort((a, b) => pageOf(a).localeCompare(pageOf(b)));
   if (!others.length) return null;
   const S = l => l.reduce((t, x) => t + N(x.amount), 0), P = mine.filter(x => x.status === "paid"), D = mine.filter(unpaid);
-  const parts = others.map(x => `${+pageOf(x).slice(7)}월 ${x.status === "paid" ? "입금" : "미입금"}`);
+  const parts = others.map(x => `${+pageOf(x).slice(7)}월 ${x.status === "paid" ? "입금" : isPlan(x) ? "예정" : "미입금"}`);
   return el("small", { class: others.some(unpaid) ? "late" : null, title: `전체 ${won(S(mine))} · 입금 ${won(S(P))} · 미입금 ${won(S(D))}` },
     [...new Set(parts)].join(" · ") + ` · 전체 ${won(S(mine))}` + (D.length && P.length ? ` (미입금 ${won(S(D))})` : ""));
 }
@@ -533,9 +536,9 @@ function keep(fn){
 
 /* ---------- ATS / 일반육성 ---------- */
 const tot = list => {
-  const P = list.filter(e => e.status === "paid"), D = list.filter(e => e.status !== "paid" && e.status !== "free");
+  const P = list.filter(e => e.status === "paid"), D = list.filter(unpaid), L = list.filter(isPlan);
   const s = l => l.reduce((a, e) => a + N(e.amount), 0);
-  return { paid: s(P), due: s(D), all: s(P) + s(D), nPaid: P.length, nDue: D.length, nFree: list.filter(e => e.status === "free").length };
+  return { paid: s(P), due: s(D), plan: s(L), all: s(P) + s(D) + s(L), nPaid: P.length, nDue: D.length, nPlan: L.length, nFree: list.filter(e => e.status === "free").length };
 };
 
 // 현황판의 이 구역 캐릭을 1번부터 전부 가져옴. 같은 번호에 캐릭이 2개 이상이면 1-1, 1-2
@@ -626,7 +629,7 @@ function placeByRule(e){
 function payRow(e, i){
   const today = kst(), d = dueOf(e), paid = e.status === "paid", free = e.status === "free";
   const sv = () => save("ledger", e);
-  const dueTxt = e.payType === "후불" ? "후불" : "미입금";
+  const plan = isPlan(e), dueTxt = e.payType === "후불" ? "후불" : plan ? "예정" : "미입금";
   const late = !paid && !free && d && d < today ? Math.round((Date.parse(today) - Date.parse(d)) / 864e5) : 0;
   const memo = textCell(() => e.memo, v => { e.memo = v; sv(); }, { placeholder: late ? `${late}일 지남` : "" });
   const pm = (curPage().month || "");
@@ -656,8 +659,8 @@ function payRow(e, i){
           placeByRule(e);
         }
         sv(); render(); } }),
-      el("span", { class: paid ? "y" : e.payType === "후불" ? "w" : "n" }, paid ? "입금" : dueTxt), paidNote, otherNote);
-  return el("tr", { "data-id": e.id, class: paid || free ? "" : "due" },
+      el("span", { class: paid ? "y" : e.payType === "후불" || plan ? "w" : "n" }, paid ? "입금" : dueTxt), paidNote, otherNote);
+  return el("tr", { "data-id": e.id, class: paid || free || plan ? "" : "due" },
     el("td", { class:"num" }, i + 1),
     el("td", null, textCell(() => noLabel(e), v => { const m = v.trim().match(/^(\d+)\s*[-–]\s*(\d+)$/); if (m) { e.no = +m[1]; e.sub = +m[2]; } else { e.no = v.trim(); e.sub = 0; } sv(); keep(renderPay); }, { class:"n", style:"text-align:center" })),
     el("td", null, textCell(() => e.name, v => { e.name = v; sv(); }, { placeholder:"캐릭터이름" })),
@@ -682,7 +685,7 @@ function payShown(mine){
 function paySums(){
   const mine = payMine(), list = payShown(mine), t = tot(mine);
   $("#lAll").textContent = secName(sec) + " 전체 금액";
-  $("#sAll").textContent = won(t.all); $("#sAllN").textContent = `${mine.length}건` + (t.nFree ? ` · 무상 아이템 수입 ${t.nFree}명` : "");
+  $("#sAll").textContent = won(t.all); $("#sAllN").textContent = `${mine.length}건` + (t.nFree ? ` · 무상 아이템 수입 ${t.nFree}명` : "") + (t.nPlan ? ` · 예정 ${won(t.plan)} (${t.nPlan}건)` : "");
   $("#sPaid").textContent = won(t.paid); $("#sPaidN").textContent = `${t.nPaid}건`;
   $("#sDue").textContent = won(t.due); const nLater = mine.filter(e => e.status !== "paid" && e.payType === "후불").length;
   $("#sDueN").textContent = `${t.nDue}건` + (nLater ? ` (후불 ${nLater}건 포함)` : "");
