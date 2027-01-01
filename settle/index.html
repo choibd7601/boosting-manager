@@ -795,8 +795,10 @@ function payShown(mine){
 function paySums(){
   const mine = payMine(), list = payShown(mine), t = tot(mine);
   renderMonthSum();
-  $("#lAll").textContent = secName(sec) + " 전체 금액";
-  $("#sAll").textContent = won(t.all); $("#sAllN").textContent = `${mine.length}건` + (t.nFree ? ` · 무상 아이템 수입 ${t.nFree}명` : "") + (t.nPlan ? ` · 받을 금액 ${won(t.plan)} (${t.nPlan}건, 합계 제외)` : "");
+  // 크게: 받을 금액 (결제일이 아직 안 온 줄). 없으면 입금+미입금 전체
+  $("#lAll").textContent = secName(sec) + (t.nPlan ? " 받을 금액" : " 전체 금액");
+  $("#sAll").textContent = won(t.nPlan ? t.plan : t.all);
+  $("#sAllN").textContent = (t.nPlan ? `${t.nPlan}건 · 입금+미입금 ${won(t.all)} (${t.nPaid + t.nDue}건)` : `${mine.length}건`) + (t.nFree ? ` · 무상 아이템 수입 ${t.nFree}명` : "");
   $("#sPaid").textContent = won(t.paid); $("#sPaidN").textContent = `${t.nPaid}건`;
   $("#sDue").textContent = won(t.due); const nLater = mine.filter(e => e.status !== "paid" && e.payType === "후불").length;
   $("#sDueN").textContent = `${t.nDue}건` + (nLater ? ` (후불 ${nLater}건 포함)` : "");
