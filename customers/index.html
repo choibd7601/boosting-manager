@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>고밥 고객 리스트</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<style>
+:root{
+  --bg:#0c1320; --panel:#131d2e; --panel2:#18243a; --line:#24334f;
+  --text:#e8edf5; --muted:#8e9bb3;
+  --ok:#3fcf8e; --warn:#ffb547; --bad:#ff5b5b; --accent:#4fb3ff;
+  --f:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font-family:var(--f);font-size:14px;line-height:1.45}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+.hidden{display:none!important}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:5}
+.brand{font-weight:700;font-size:17px} .brand span{color:var(--accent)}
+.grow{flex:1}
+.btn{border:1px solid var(--line);background:var(--panel2);border-radius:10px;padding:7px 12px;font-weight:700;white-space:nowrap;text-decoration:none;color:var(--text)}
+.btn.sm{padding:4px 9px;font-size:12px;border-radius:8px}
+.sync{font-size:12px;color:var(--muted)} .sync.err{color:var(--bad)}
+main{padding:14px 16px 40px;max-width:1280px;margin:0 auto}
+.muted{color:var(--muted)} .mono{font-family:var(--mono)}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;background:var(--panel);padding:7px 12px;font-weight:700;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--accent);color:#04121f}
+.search{flex:1;min-width:220px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:980px}
+th{background:var(--panel2);color:var(--muted);font-size:12px;font-weight:700;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+tr.row{cursor:pointer} tr.row:hover td{background:rgba(79,179,255,.06)}
+tr.gone td{color:var(--muted)}
+td.n{font-family:var(--mono);text-align:right;white-space:nowrap}
+td.d{font-family:var(--mono);white-space:nowrap}
+.tag{display:inline-block;font-size:11px;font-weight:700;border-radius:5px;padding:0 6px;margin-left:4px}
+.tag.gone{background:#3a2430;color:#ff9b9b}
+.tag.free{background:#f5c542;color:#04121f}
+.tag.due{background:var(--bad);color:#fff}
+.tag.sec{background:var(--panel2);color:var(--muted);margin-left:0}
+tr.detail td{background:var(--bg);padding:10px 14px 14px}
+.deps{display:grid;gap:4px;max-width:720px}
+.deps div{display:flex;gap:10px;font-size:13px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:var(--panel)}
+.deps .dd{font-family:var(--mono);min-width:64px}
+.deps .dp{flex:1;color:var(--muted)}
+.deps .da{font-family:var(--mono);font-weight:700}
+.info{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;margin-bottom:8px;color:var(--muted)} .info b{color:var(--text);font-weight:500}
+.empty{padding:30px;text-align:center;color:var(--muted)}
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--text);padding:18px;width:min(360px,calc(100vw - 32px))}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog label{display:grid;font-size:12px;color:var(--muted)}
+dialog label.chk{display:flex;align-items:center;gap:6px;color:var(--text);font-size:13px}
+dialog label.chk input{width:auto;margin:0}
+dialog input{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:8px 10px;margin:8px 0}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">고밥 <span>고객 리스트</span></div>
+  <div class="grow"></div>
+  <a class="btn" href="/">현황판</a>
+  <a class="btn" href="/settle">정산</a>
+  <span class="sync" id="sync">불러오는 중…</span>
+</header>
+<main>
+  <div class="tools">
+    <div class="seg" id="fState"><button data-v="live" aria-pressed="true">이용 중</button><button data-v="gone">현황판에서 뺀 고객</button><button data-v="all">전체</button></div>
+    <div class="seg" id="fSec"><button data-v="" aria-pressed="true">ATS+일반</button><button data-v="ats">ATS</button><button data-v="normal">일반육성</button></div>
+    <input class="search" id="q" type="search" placeholder="이름·캐릭터·서버·번호·휴대폰·계정·메모 검색">
+    <span class="muted" id="cnt"></span>
+  </div>
+  <div class="card"><div class="scroll">
+    <table>
+      <thead><tr><th>구역</th><th>번호</th><th>이름</th><th>캐릭터 · 서버</th><th>육성종류</th><th>휴대폰</th><th>다음 결제일</th><th style="text-align:right">결제 금액</th><th style="text-align:right">입금 합계</th><th>상태</th><th></th></tr></thead>
+      <tbody id="tb"></tbody>
+    </table>
+  </div></div>
+</main>
+<dialog id="ed" style="width:min(520px,calc(100vw - 32px))">
+  <form method="dialog" id="edForm">
+    <b id="edTitle">고객 정보</b>
+    <div id="edFields" style="display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;margin-top:8px"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">
+      <button class="btn" value="cancel" formnovalidate>취소</button><button class="btn" value="ok" style="background:var(--accent);color:#04121f;border-color:var(--accent)">저장</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="pw">
+  <form method="dialog" id="pwForm">
+    <b>현황판 비밀번호</b>
+    <input name="pw" type="password" autocomplete="current-password" required>
+    <button class="btn" style="width:100%">들어가기</button>
+  </form>
+</dialog>
+<script>
+const $ = s => document.querySelector(s);
+const LS_KEY = "gobap-board-key";
+let key = (() => { try { return localStorage.getItem(LS_KEY) || ""; } catch (e) { return ""; } })();
+let live = [], gone = [], ledger = [], fState = "live", fSec = "", q = "", open = "";
+const N = v => Number(String(v ?? "").replace(/[^\d.-]/g, "")) || 0;
+const won = n => Math.round(N(n)).toLocaleString("ko-KR") + "원";
+const sd = ymd => ymd ? ymd.slice(2).replace(/-/g, ".") : "-";
+const secOf = c => c.section === "normal" ? "normal" : "ats";
+function el(tag, attrs, ...kids){
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat()) if (k != null && k !== false) e.append(k.nodeType ? k : String(k));
+  return e;
+}
+async function api(method, kind, body, qs = ""){
+  const r = await fetch("/api/board?kind=" + kind + (qs ? "&" + qs : ""), { method, headers: { "Content-Type":"application/json", "x-board-key": key }, body: body ? JSON.stringify(body) : undefined });
+  if (r.status === 401) throw Object.assign(new Error("auth"), { code:401 });
+  if (!r.ok) throw new Error("http " + r.status);
+  return r.json();
+}
+async function load(){
+  try {
+    const [b, t, l] = await Promise.all([api("GET", "board"), api("GET", "trash"), api("GET", "ledger")]);
+    ledger = (l.items || []).filter(e => e && e.id);
+    live = (b.customers || []).filter(c => c && c.id);
+    const ids = new Set(live.map(c => c.id));
+    gone = (t.items || []).filter(c => c && c.id && !ids.has(c.id)).map(c => Object.assign(c, { _gone: true }));
+    // 예전에 지워져 고객 정보는 없고 정산 기록만 남은 고객 → 정산 기록으로 되살려 보여 줌
+    const known = new Set([...ids, ...gone.map(c => c.id)]), ghosts = new Map();
+    for (const e of [...ledger].sort((a, b) => (a.start || a.due || "").localeCompare(b.start || b.due || ""))) {
+      if (!e.cid || known.has(e.cid)) continue;
+      const g = ghosts.get(e.cid) || { id: e.cid, _gone: true, _ghost: true, deletedAt: 0 };
+      Object.assign(g, { no: N(e.no) || g.no || 0, name: e.name || g.name || "", section: e.sec === "normal" ? "normal" : "ats", amount: N(e.amount) || g.amount || 0 });
+      ghosts.set(e.cid, g);
+    }
+    gone.push(...ghosts.values());
+    $("#sync").textContent = "● 최신"; $("#sync").className = "sync"; render();
+  } catch (e) {
+    if (e.code === 401) return $("#pw").showModal();
+    $("#sync").textContent = "불러오기 실패"; $("#sync").className = "sync err";
+  }
+}
+$("#pwForm").addEventListener("submit", () => { key = $("#pwForm").pw.value; try { localStorage.setItem(LS_KEY, key); } catch (e) {} load(); });
+for (const [id, set] of [["#fState", v => fState = v], ["#fSec", v => fSec = v]])
+  $(id).addEventListener("click", ev => { const b = ev.target.closest("button"); if (!b) return; set(b.dataset.v); render(); });
+$("#q").addEventListener("input", ev => { q = ev.target.value.trim().toLowerCase(); render(); });
+
+const depSum = c => (c.deposits || []).filter(d => d.billing !== "free").reduce((t, d) => t + N(d.amount), 0);
+const hay = c => [c.no, c.name, c.char, c.server, c.kind, c.hunt, c.phone, c.account, c.owner, c.memo, c.payNote, c.period].join(" ").toLowerCase();
+function render(){
+  document.querySelectorAll(".seg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === (b.parentElement.id === "fState" ? fState : fSec))));
+  let list = fState === "live" ? live : fState === "gone" ? gone : [...live, ...gone];
+  if (fSec) list = list.filter(c => secOf(c) === fSec);
+  if (q) list = list.filter(c => hay(c).includes(q) || String(c.no) === q);
+  list = [...list].sort((a, b) => fState === "gone" ? (b.deletedAt || 0) - (a.deletedAt || 0) : secOf(a).localeCompare(secOf(b)) || N(a.no) - N(b.no));
+  $("#cnt").textContent = `${list.length}명`;
+  const tb = $("#tb"); tb.innerHTML = "";
+  if (!list.length) tb.append(el("tr", null, el("td", { colspan:11, class:"empty" }, q ? "검색 결과가 없습니다." : fState === "gone" ? "현황판에서 뺀 고객이 없습니다." : "고객이 없습니다.")));
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone:"Asia/Seoul" }).format(new Date());
+  for (const c of list) {
+    const k = (c._gone ? "g:" : "l:") + c.id, due = !c._gone && !c.freeItem && c.payDate && c.payDate < today;
+    tb.append(el("tr", { class: "row" + (c._gone ? " gone" : ""), onclick: () => { open = open === k ? "" : k; render(); } },
+      el("td", null, el("span", { class:"tag sec" }, secOf(c) === "normal" ? "일반육성" : "ATS")),
+      el("td", { class:"n" }, c.no ?? ""),
+      el("td", null, c.name || "-", c.freeItem ? el("span", { class:"tag free" }, "무상") : null),
+      el("td", null, [c.char, c.server].filter(Boolean).join(" · ") || "-"),
+      el("td", null, c.kind || "-"),
+      el("td", { class:"d" }, c.phone || "-"),
+      el("td", { class:"d" }, sd(c.payDate)),
+      el("td", { class:"n" }, c.freeItem ? "무상" : c.amount ? won(c.amount) : "-"),
+      el("td", { class:"n" }, (c.deposits || []).length ? `${won(depSum(c))} (${c.deposits.length}건)` : "-"),
+      el("td", null, c._gone ? el("span", { class:"tag gone" }, c._ghost ? "예전에 삭제됨 (정산 기록만 있음)" : "현황판에서 뺌 " + new Date(c.deletedAt || 0).toLocaleDateString("ko-KR", { timeZone:"Asia/Seoul" })) : due ? el("span", { class:"tag due" }, "결제일 지남") : "이용 중"),
+      el("td", { style:"white-space:nowrap" },
+        el("button", { class:"btn sm", type:"button", onclick: ev => { ev.stopPropagation(); edit(c); } }, "수정"), " ",
+        c._gone ? el("button", { class:"btn sm", type:"button", onclick: ev => { ev.stopPropagation(); restore(c); } }, "현황판에 넣기")
+                : el("button", { class:"btn sm", type:"button", onclick: ev => { ev.stopPropagation(); takeOut(c); } }, "현황판에서 빼기"))));
+    if (open === k) tb.append(el("tr", { class:"detail" }, el("td", { colspan:11 }, detail(c))));
+  }
+}
+function detail(c){
+  const deps = [...(c.deposits || [])].sort((a, b) => (b.paidAt || b.start || "").localeCompare(a.paidAt || a.start || ""));
+  const bill = b => b === "day" ? "일결제" : b === "free" ? "무상 아이템 수입" : "월결제";
+  return el("div", null,
+    el("div", { class:"info" },
+      ...[["사냥터", c.hunt], ["육성기간", c.period], ["계정", c.account], ["본주번호", c.owner], ["입금 메모", c.payNote], ["메모", c.memo]]
+        .filter(x => x[1]).map(([l, v]) => el("span", null, l + " ", el("b", null, v)))),
+    el("div", { class:"muted", style:"font-size:12px;margin-bottom:4px" }, `입금내역 ${deps.length}건 (현황판에서 기록)`),
+    deps.length ? el("div", { class:"deps" }, deps.map(d => el("div", null,
+      el("span", { class:"dd" }, d.billing === "free" ? "무상" : sd(d.paidAt)),
+      el("span", { class:"dp" }, `${bill(d.billing)} · ${sd(d.start)}~${sd(d.end)}` + (d.memo ? ` · ${d.memo}` : "")),
+      el("span", { class:"da" }, d.billing === "free" ? "0원" : won(d.amount))))) : el("div", { class:"muted" }, "입금 기록이 없습니다."),
+    ...settleRows(c));
+}
+// 정산 장부에 남은 이 고객의 모든 줄 (달별 사용기간·금액·입금 여부)
+function settleRows(c){
+  const rows = ledger.filter(e => e.cid === c.id).sort((a, b) => (b.start || b.due || b.date || "").localeCompare(a.start || a.due || a.date || ""));
+  if (!rows.length) return [];
+  const st = e => e.status === "paid" ? "입금" : e.status === "free" ? "무상" : e.payType === "후불" ? "후불" : "미입금";
+  const month = e => { const p = e.page || ""; return p.startsWith("m-") ? `${p.slice(2, 6)}년 ${+p.slice(7)}월` : "정산"; };
+  return [el("div", { class:"muted", style:"font-size:12px;margin:10px 0 4px" }, `정산 기록 ${rows.length}건`),
+    el("div", { class:"deps" }, rows.map(e => el("div", null,
+      el("span", { class:"dd" }, month(e)),
+      el("span", { class:"dp" }, (e.start && e.end ? `${sd(e.start)}~${sd(e.end)}` : `결제일 ${sd(e.due || e.date)}`) + (e.paidAt ? ` · ${sd(e.paidAt)} 입금` : "") + (e.memo ? ` · ${e.memo}` : "")),
+      el("span", { class:"da", style: e.status === "paid" ? "color:var(--ok)" : e.status === "free" ? "" : "color:var(--bad)" }, `${st(e)} ${e.status === "free" ? "0원" : won(e.amount)}`))))];
+}
+async function takeOut(c){
+  if (!confirm(`${c.no}번 ${c.name || ""} 고객을 현황판에서 뺄까요?\n고객 리스트와 정산 기록에는 그대로 남습니다.`)) return;
+  try { await api("POST", "trash", { items: [Object.assign({}, c, { deletedAt: Date.now() })] }); await api("DELETE", "board", null, "id=" + encodeURIComponent(c.id)); }
+  catch (e) { return alert("실패했습니다"); }
+  load();
+}
+// 고객 정보 수정 (등록한 고객은 지울 수 없고 수정만)
+const FIELDS = [["no","번호","number"],["name","이름"],["char","캐릭터 이름"],["server","서버"],["kind","육성종류"],["hunt","사냥터"],["period","육성기간"],["phone","휴대폰 번호","tel"],
+  ["account","계정"],["pass","비번"],["owner","본주번호"],["payDate","다음 결제일","date"],["amount","결제 금액(원)","number"],["payNote","입금 메모"],["memo","메모"]];
+let editing = null;
+function edit(c){
+  editing = c;
+  const f = $("#edForm"), box = $("#edFields"); box.innerHTML = "";
+  $("#edTitle").textContent = `${c.no}번 ${c.name || ""} 고객 정보` + (c._gone ? " (현황판에서 뺀 고객)" : "");
+  for (const [k, l, t] of FIELDS) box.append(el("label", null, l, el("input", { name:k, type:t || "text", value: c[k] ?? "" })));
+  box.append(el("label", { class:"chk" }, el("input", { type:"checkbox", name:"freeItem", checked: c.freeItem ? "" : null }), " 무상 아이템 수입"));
+  $("#ed").showModal();
+}
+$("#edForm").addEventListener("submit", async ev => {
+  if (ev.submitter && ev.submitter.value !== "ok") return;
+  const c = editing, f = $("#edForm"); if (!c) return;
+  const x = Object.assign({}, c); delete x._gone; delete x._ghost; if (c._ghost) x.deletedAt = Date.now();
+  for (const [k, , t] of FIELDS) x[k] = t === "number" ? (k === "no" ? Math.max(1, parseInt(f[k].value, 10) || 1) : f[k].value) : f[k].value.trim();
+  x.freeItem = f.freeItem.checked; x.updated = Date.now();
+  try { await api("POST", c._gone ? "trash" : "board", { items: [x] }); } catch (e) { return alert("저장 실패"); }
+  load();
+});
+async function restore(c){
+  if (!confirm(`${c.no}번 ${c.name || ""} 고객을 현황판에 다시 넣을까요?`)) return;
+  const back = Object.assign({ reqs: [] }, c); delete back.deletedAt; delete back._gone; delete back._ghost; back.updated = Date.now();
+  try { await api("POST", "board", { items: [back] }); if (!c._ghost) await api("DELETE", "trash", null, "id=" + encodeURIComponent(c.id)); }
+  catch (e) { return alert("복구 실패"); }
+  load();
+}
+load();
+</script>
+</body>
+</html>

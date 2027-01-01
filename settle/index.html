@@ -40,6 +40,7 @@ main{padding:14px 16px 40px;max-width:1180px;margin:0 auto}
 .pages{display:flex;align-items:flex-end;gap:4px;overflow-x:auto;padding:10px 16px 0;border-bottom:1px solid var(--line);background:var(--bg)}
 .pages .pg{border:1px solid var(--line);border-bottom:0;background:var(--panel);color:var(--muted);border-radius:10px 10px 0 0;padding:7px 14px;font-weight:700;white-space:nowrap}
 .pages .pg[aria-pressed="true"]{background:var(--panel2);color:var(--text);border-color:var(--accent);box-shadow:inset 0 3px 0 var(--accent)}
+.pages .pg .paidAmt{color:var(--ok);font-family:var(--mono);font-size:11px;margin-left:6px;font-weight:600}
 .pages .pg .due{color:var(--bad);font-family:var(--mono);font-size:11px;margin-left:6px;font-weight:600}
 .pages .add{border:1px dashed var(--line);border-bottom:0;background:transparent;color:var(--accent);border-radius:10px 10px 0 0;padding:7px 12px;font-weight:700;white-space:nowrap}
 
@@ -140,6 +141,7 @@ dialog .row{margin-top:16px}
   <div class="grow"></div>
   <button class="btn" onclick="print()">인쇄</button>
   <a class="btn" href="/">현황판</a>
+  <a class="btn" href="/customers">고객 리스트</a>
   <span class="sync" id="sync">불러오는 중…</span>
 </header>
 <nav class="pages noprint" id="pages"></nav>
@@ -418,6 +420,17 @@ function autoDue(customers){
   if (add.length) { items.push(...add); api("POST", "ledger", { items: add }).catch(() => setSync("저장 실패", "err")); }
 }
 const unpaid = e => e.status !== "paid" && e.status !== "free";
+// 같은 고객의 다른 달 입금·미입금 ("12월 입금 · 1월 미입금 · 전체 600,000원")
+function monthsNote(e){
+  if (!e.cid || e.status === "free") return null;
+  const mine = items.filter(x => x.cid === e.cid && x.status !== "free" && pageOf(x).startsWith("m-"));
+  const others = mine.filter(x => x !== e && pageOf(x) !== pageOf(e)).sort((a, b) => pageOf(a).localeCompare(pageOf(b)));
+  if (!others.length) return null;
+  const S = l => l.reduce((t, x) => t + N(x.amount), 0), P = mine.filter(x => x.status === "paid"), D = mine.filter(unpaid);
+  const parts = others.map(x => `${+pageOf(x).slice(7)}월 ${x.status === "paid" ? "입금" : "미입금"}`);
+  return el("small", { class: others.some(unpaid) ? "late" : null, title: `전체 ${won(S(mine))} · 입금 ${won(S(P))} · 미입금 ${won(S(D))}` },
+    [...new Set(parts)].join(" · ") + ` · 전체 ${won(S(mine))}` + (D.length && P.length ? ` (미입금 ${won(S(D))})` : ""));
+}
 // 같은 고객의 다른 달 미입금 ("1월도 미입금")
 function otherDue(e){
   if (!e.cid) return [];
@@ -619,8 +632,7 @@ function payRow(e, i){
   const pm = (curPage().month || "");
   const paidNote = paid && e.paidAt ? el("small", { class: pm && e.paidAt.slice(0, 7) > pm ? "late" : null, title: pm && e.paidAt.slice(0, 7) > pm ? "늦은 입금: 시작일이 이 달이라 이 달 정산에 들어감" : null },
     sd(e.paidAt) + " 입금") : null;
-  const others = !paid && !free ? otherDue(e) : [];
-  const otherNote = others.length ? el("small", { class:"late", title:"같은 고객의 다른 달 미입금" }, others.map(m => `${+m.slice(5)}월`).join("·") + "도 미입금 · 총 " + won(items.filter(x => x.cid === e.cid && unpaid(x) && pageOf(x).startsWith("m-")).reduce((t, x) => t + N(x.amount), 0)) + ` (${others.length + 1}개월)`) : null;
+  const otherNote = monthsNote(e);
   const period = e.start && e.end
     ? el("span", { class:"per", title:"사용기간 (현황판 고객 입금내역에서 수정)" }, `${sd(e.start)}~${sd(e.end)}`, el("small", null, billName(e.billing)))
     : textCell(() => d, v => { e.due = v; e.date = v; sv(); keep(render); }, { type:"date", class:"d" });
@@ -669,7 +681,7 @@ function payShown(mine){
 }
 function paySums(){
   const mine = payMine(), list = payShown(mine), t = tot(mine);
-  $("#lAll").textContent = secName(sec) + " 합계액";
+  $("#lAll").textContent = secName(sec) + " 전체 금액";
   $("#sAll").textContent = won(t.all); $("#sAllN").textContent = `${mine.length}건` + (t.nFree ? ` · 무상 아이템 수입 ${t.nFree}명` : "");
   $("#sPaid").textContent = won(t.paid); $("#sPaidN").textContent = `${t.nPaid}건`;
   $("#sDue").textContent = won(t.due); const nLater = mine.filter(e => e.status !== "paid" && e.payType === "후불").length;
@@ -894,9 +906,11 @@ function render(){
   const nav = $("#pages"); nav.innerHTML = "";
   const nowM = kst().slice(0, 7);
   for (const p of sortedPages()) {
-    const due = tot(items.filter(e => pageOf(e) === p.id)).due;
-    nav.append(el("button", { class:"pg" + (p.month && p.month < nowM ? " past" : "") + (p.id === "m-" + nowM ? " now" : ""), "aria-pressed": String(p.id === cur), title: due ? `미입금 ${won(due)}` : null,
-      onclick: () => { cur = p.id; render(); }, ondblclick: () => openPageDlg(p) }, p.name, due ? el("span", { class:"due" }, fmt(due)) : null));
+    const t = tot(items.filter(e => pageOf(e) === p.id)), due = t.due;
+    nav.append(el("button", { class:"pg" + (p.month && p.month < nowM ? " past" : "") + (p.id === "m-" + nowM ? " now" : ""), "aria-pressed": String(p.id === cur),
+      title: t.all ? `전체 ${won(t.all)} · 입금 ${won(t.paid)} · 미입금 ${won(due)} (ATS+일반육성)` : null,
+      onclick: () => { cur = p.id; render(); }, ondblclick: () => openPageDlg(p) }, p.name,
+      t.paid ? el("span", { class:"paidAmt" }, fmt(t.paid)) : null, due ? el("span", { class:"due" }, fmt(due)) : null));
   }
   nav.append(el("button", { class:"add", onclick: () => openPageDlg(null) }, "+ 페이지 추가"));
   const ms = $("#mSel"); ms.innerHTML = "";
