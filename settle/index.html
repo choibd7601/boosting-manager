@@ -46,6 +46,10 @@ main{padding:14px 16px 40px;max-width:1180px;margin:0 auto}
 .blink{animation:blink 1.2s ease-in-out infinite}
 @keyframes blink{50%{opacity:.15}}
 @media (prefers-reduced-motion:reduce){.blink{animation:none;text-decoration:underline wavy}}
+.dayBtn{background:none;border:0;color:inherit;font:inherit;font-family:var(--mono);padding:4px 8px;cursor:pointer;width:100%;text-align:left}
+.dayBtn:hover{background:var(--panel2)}
+.sheet input.autoMemo{color:var(--muted)}
+.fixBar{padding:10px 14px;margin-bottom:12px;border-color:var(--warn);display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px}
 .missTag{display:inline-block;margin:2px 4px 0 0;padding:1px 6px;border-radius:5px;background:var(--bad);color:#fff;font-size:11px;font-weight:700}
 .chk{padding:10px 14px;margin-bottom:12px;border-color:var(--bad)}
 .chk b{color:var(--bad)}
@@ -55,7 +59,8 @@ main{padding:14px 16px 40px;max-width:1180px;margin:0 auto}
 .pages .add{border:1px dashed var(--line);border-bottom:0;background:transparent;color:var(--accent);border-radius:10px 10px 0 0;padding:7px 12px;font-weight:700;white-space:nowrap}
 
 /* 구역 메뉴 */
-.secs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px}
+.secs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-bottom:14px}
+.secs button{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .secs button{border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:12px 8px;font-size:16px;font-weight:700;color:var(--muted)}
 .secs button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#04121f}
 .pageHead{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}
@@ -144,7 +149,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 dialog label{display:block;font-size:13px;color:var(--muted);margin-top:10px}
 dialog input{display:block;width:100%;margin-top:4px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px}
 dialog .row{margin-top:16px}
-@media (max-width:720px){ .sum.sum4{grid-template-columns:1fr 1fr} .sum{grid-template-columns:1fr 1fr 1fr;gap:6px} .sum .k{padding:10px} .sum .k .v{font-size:16px} .secs button{font-size:14px;padding:10px 4px} }
+@media (max-width:720px){ .sum.sum4{grid-template-columns:1fr 1fr} .sum{grid-template-columns:1fr 1fr 1fr;gap:6px} .sum .k{padding:10px} .sum .k .v{font-size:16px} .secs button{font-size:12px;padding:9px 2px} }
 @media print{
   :root{--bg:#fff;--panel:#fff;--panel2:#f2f2f2;--line:#bbb;--grid:#999;--text:#000;--muted:#555}
   .top .btn,.noprint,.btn.x,.pages,.secs,.tools,.addrow{display:none!important}
@@ -193,6 +198,7 @@ dialog .row{margin-top:16px}
 
   <!-- ATS / 일반육성 -->
   <section id="vPay">
+    <div class="card fixBar hidden" id="fixBar"></div>
     <div class="sum">
       <div class="k"><div class="l" id="lAll">합계액</div><div class="v" id="sAll">0원</div><div class="s" id="sAllN"></div></div>
       <div class="k paid"><div class="l">입금액</div><div class="v" id="sPaid">0원</div><div class="s" id="sPaidN"></div></div>
@@ -462,7 +468,8 @@ function derive(customers, today = kst()){
   const mk = (c, s, st) => ({ id: c.id + "|" + s, cid: c.id, no: N(c.no), sub: 0, sec: c.section === "normal" ? "normal" : "ats", name: c.name || c.char || "",
     due: s, date: s, start: s, end: dayShift(addMonth(s), -1), billing: "month", amount: N(c.amount), status: st, payType: st === "due" && (c.payNote || "").includes("후불") ? "후불" : "",
     paidAt: st === "paid" ? s : "", memo: "", src: st === "paid" ? "auto-paid" : "auto", page: "m-" + s.slice(0, 7), virt: true });
-  const has = (c, s) => items.some(e => e.cid === c.id && ((e.start || dueOf(e)) === s || e.id === c.id + "|" + s || monthOf(e) === s.slice(0, 7)));
+  const has = (c, s) => items.some(e => e.cid === c.id && ((e.start || dueOf(e)) === s || monthOf(e) === s.slice(0, 7)));
+  const ids = new Set(allItems.map(e => e.id)), uniq = id => { let k = id, n = 2; while (ids.has(k)) k = id + "|" + n++; ids.add(k); return k; };
   // 확인 필요로 만든 줄이나 금액 없이 저장된 입금 줄: 나중에 결제일·금액이 생기면 그 줄을 채움 (메모는 그대로, 새 줄 안 만듦)
   const upgrade = (c, s, st) => {
     const f = items.find(e => e.cid === c.id && (e.src === "check" || (e.src === "auto-paid" && !N(e.amount))) && !e.dep);
@@ -502,6 +509,7 @@ function derive(customers, today = kst()){
     // 이번 달 안에 올 결제일은 이번 달 정산에 '받을 금액'으로 (다음 달 것은 계산 안 함)
     if (c.payDate > today && c.payDate.slice(0, 7) === today.slice(0, 7) && !has(c, c.payDate)) add.push(mk(c, c.payDate, "due"));
   }
+  for (const e of add) e.id = uniq(e.id);
   items.push(...add);
   // 표시용 빨간 사유 (저장 안 함)
   for (const e of items) { const w = e.cid && checks.find(x => x.id === e.cid); if (w) e.miss = w.why; else delete e.miss; }
@@ -614,6 +622,18 @@ function numCell(get, set, cls = "n", sign = ""){
   i.addEventListener("blur", () => { i.value = show(); });
   i.addEventListener("change", () => set(N(i.value)));
   return i;
+}
+// 날짜를 '1월 23일'로 보여 주고, 누르면 달력으로 고침 (연도는 그대로 유지)
+const mdName = v => v ? `${+v.slice(5, 7)}월 ${+v.slice(8, 10)}일` : "";
+function dayCell(get, set){
+  const b = el("button", { type:"button", class:"dayBtn", title: get() || "날짜 입력" }, mdName(get()) || "날짜 입력");
+  b.onclick = () => {
+    const i = el("input", { type:"date", class:"d", value: get() || "" });
+    i.addEventListener("change", () => { if (i.value) set(i.value); });
+    i.addEventListener("blur", () => { b.textContent = mdName(get()) || "날짜 입력"; b.title = get() || "날짜 입력"; i.replaceWith(b); });
+    b.replaceWith(i); i.focus(); try { i.showPicker(); } catch (_) {}
+  };
+  return b;
 }
 function textCell(get, set, extra = {}){
   const i = el("input", Object.assign({ value: get() || "" }, extra));
@@ -744,7 +764,9 @@ function payRow(e, i){
   const sv = () => save("ledger", e);
   const plan = isPlan(e), dueTxt = e.payType === "후불" ? "후불" : plan ? "받을 금액" : "미입금";
   const late = !paid && !free && d && d < today ? Math.round((Date.parse(today) - Date.parse(d)) / 864e5) : 0;
-  const memo = textCell(() => e.memo, v => { e.memo = v; sv(); }, { placeholder: late ? `${late}일 지남` : "" });
+  const mn = monthsNote(e), autoMemo = [paid && e.paidAt ? mdName(e.paidAt) + " 입금" : "", mn ? mn.textContent : ""].filter(Boolean).join(" · ");
+  // 메모가 비어 있으면 자동 안내를 채워 보여 줌 (고치거나 덧붙이면 그때 저장, 사람이 쓴 메모는 그대로)
+  const memo = textCell(() => e.memo || autoMemo, v => { e.memo = v; sv(); }, { placeholder: late ? `${late}일 지남` : "", class: e.memo ? null : "autoMemo", title: e.memo ? null : "자동 안내 (고치면 메모로 저장)" });
   const pm = (curPage().month || "");
   const paidNote = paid && e.paidAt ? el("small", { class: pm && e.paidAt.slice(0, 7) > pm ? "late" : null, title: pm && e.paidAt.slice(0, 7) > pm ? "늦은 입금: 시작일이 이 달이라 이 달 정산에 들어감" : null },
     sd(e.paidAt) + " 입금") : null;
@@ -754,8 +776,8 @@ function payRow(e, i){
     ? el("span", { class:"per", title:"사용기간 (현황판 고객 입금내역에서 수정)" }, `${sd(e.start)}~${sd(e.end)}`, el("small", null, billName(e.billing)))
     : el("span", { class:"per", style:"color:var(--muted)" }, "-");
   // 결제일: 입금한 줄은 입금일, 아니면 받을 날
-  const payDay = paid ? textCell(() => e.paidAt || e.start || d, v => { e.paidAt = v; sv(); keep(render); }, { type:"date", class:"d" })
-    : textCell(() => d, v => { e.due = v; e.date = v; sv(); keep(render); }, { type:"date", class:"d" });
+  const payDay = paid ? dayCell(() => e.paidAt || e.start || d, v => { e.paidAt = v; sv(); keep(render); })
+    : dayCell(() => d, v => { e.due = v; e.date = v; sv(); keep(render); });
   const chk = free ? el("span", { class:"f" }, "무상 아이템 수입") : el("label", null,
       el("input", { type:"checkbox", checked: paid, onchange: async ev => {
         const on = ev.target.checked;
@@ -776,7 +798,7 @@ function payRow(e, i){
           placeByRule(e);
         }
         sv(); render(); } }),
-      el("span", { class: paid ? "y" : e.payType === "후불" || plan ? "w" : "n" }, paid ? "입금" : dueTxt), paidNote, otherNote);
+      el("span", { class: paid ? "y" : e.payType === "후불" || plan ? "w" : "n" }, paid ? "입금" : dueTxt));
   return el("tr", { "data-id": e.id, class: paid || free || plan ? "" : "due" },
     el("td", { class:"num" }, i + 1),
     el("td", null, textCell(() => noLabel(e), v => { const m = v.trim().match(/^(\d+)\s*[-–]\s*(\d+)$/); if (m) { e.no = +m[1]; e.sub = +m[2]; } else { e.no = v.trim(); e.sub = 0; } sv(); keep(renderPay); }, { class:"n", style:"text-align:center" })),
@@ -1043,6 +1065,40 @@ function renderMonthSum(){
 }
 // 결제일이 한 달 넘게 남은 결제완료 고객: 거의 있을 수 없는 경우라 깜빡이게
 const isOdd = w => /한 달 넘게 남음/.test(w);
+/* ---------- 지난달 페이지에 다음 결제일(다음 달 날짜)로 저장된 줄 정리 ----------
+   예: 12월 페이지에 1/23로 저장된 미입금 줄 = 12/23에 받은 돈 (선불, 결제일은 다음 결제일).
+   누르면 한 달 전 날짜의 입금으로 바꾸고, 원래 값은 orig에 남겨 되돌릴 수 있게. 미입금/후불로 가져온 줄은 그대로. */
+function fixCands(){
+  const pm = monthOfPage(cur), today = kst();
+  if (!pm || pm >= today.slice(0, 7)) return [];
+  return items.filter(e => pageOf(e) === cur && !e.virt && !e.orig && e.status !== "paid" && e.status !== "free" && !e.payType && e.src !== "check"
+    && (() => { const d = e.start || dueOf(e); if (!d || d.slice(0, 7) <= pm) return false; const p = addMonth(d, -1); return p.slice(0, 7) === pm && p <= today; })());
+}
+function renderFix(){
+  const bar = $("#fixBar"), pm = monthOfPage(cur), l = fixCands(), done = items.filter(e => pageOf(e) === cur && e.orig);
+  const S = a => a.reduce((t, x) => t + N(x.amount), 0);
+  bar.classList.toggle("hidden", !l.length && !done.length);
+  if (!l.length && !done.length) return bar.replaceChildren();
+  const by = k => l.filter(e => secOf(e) === k);
+  bar.replaceChildren(...[
+    l.length ? el("span", null, `이 페이지에 다음 달 결제일로 저장된 줄 ${l.length}건 (ATS ${by("ats").length}건 ${won(S(by("ats")))}, 일반육성 ${by("normal").length}건 ${won(S(by("normal")))}) → 결제일 한 달 전에 받은 ${monthName(pm)} 입금으로 정리할 수 있어요.`) : null,
+    l.length ? el("button", { class:"btn primary sm", type:"button", onclick: () => {
+      if (!confirm(`${l.length}건 ${won(S(l))}을 ${monthName(pm)} 입금으로 바꿀까요?\n(1/23 → 12/23 입금처럼 한 달 전 날짜로. 원래 값은 남겨서 '되돌리기'로 되돌릴 수 있어요)`)) return;
+      for (const e of l) {
+        const d = e.start || dueOf(e), p = addMonth(d, -1);
+        e.orig = { status: e.status, paidAt: e.paidAt || "", start: e.start || "", end: e.end || "", due: e.due || "", date: e.date || "", billing: e.billing || "" };
+        Object.assign(e, { status: "paid", paidAt: p, start: p, end: dayShift(d, -1), due: p, date: p, billing: "month" });
+        save("ledger", e, true);
+      }
+      toast(`${l.length}건을 ${monthName(pm)} 입금으로 정리했습니다`); render(); setTimeout(load, 1200);
+    } }, `${monthName(pm)} 입금으로 정리`) : null,
+    done.length ? el("span", { class:"muted" }, `정리한 줄 ${done.length}건 ${won(S(done))}`) : null,
+    done.length ? el("button", { class:"btn sm", type:"button", onclick: () => {
+      if (!confirm(`정리한 ${done.length}건을 원래대로 되돌릴까요?`)) return;
+      for (const e of done) { Object.assign(e, e.orig); delete e.orig; save("ledger", e, true); }
+      toast("원래대로 되돌렸습니다"); render(); setTimeout(load, 1200);
+    } }, "되돌리기") : null].filter(Boolean));
+}
 function renderChecks(){
   const prevM = addMonth(kst().slice(0, 7) + "-01", -1).slice(0, 7);
   const l = [...checks].sort((a, b) => (a.sec > b.sec ? 1 : a.sec < b.sec ? -1 : 0) || N(a.no) - N(b.no));
@@ -1082,7 +1138,7 @@ function render(){
   $("#vExp").classList.toggle("hidden", sec !== "exp");
   $("#vDay").classList.toggle("hidden", sec !== "day");
   renderMonthSum();
-  if (sec === "exp") renderExp(); else if (sec === "day") renderDay(); else if (sec === "chk") renderChecks(); else renderPay();
+  if (sec === "exp") renderExp(); else if (sec === "day") renderDay(); else if (sec === "chk") renderChecks(); else { renderFix(); renderPay(); }
 }
 
 load();
