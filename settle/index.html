@@ -49,6 +49,14 @@ main{padding:14px 16px 40px;max-width:1180px;margin:0 auto}
 .secs button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#04121f}
 .pageHead{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}
 .pageHead h1{font-size:19px;margin:0}
+.pageHead select{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:6px 10px;color:var(--text);font:inherit;font-weight:700}
+.pages .pg.past{opacity:.6}
+.pages .pg.now::after{content:"이번 달";font-size:10px;margin-left:6px;color:var(--accent);font-weight:700}
+.sheet td .per{display:block;font-family:var(--mono);font-size:12.5px;padding:0 6px;white-space:nowrap}
+.sheet td .per small{display:block;font-family:inherit;color:var(--muted);font-size:10.5px}
+.sheet td.chk .f{color:#f5c542;font-size:12px}
+.sheet td.chk small{display:block;width:100%;color:var(--muted);font-size:10.5px;font-family:var(--mono)}
+.sheet td.chk small.late{color:var(--warn)}
 
 .sum{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px}
 .sum .k{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 16px}
@@ -88,6 +96,7 @@ table.sheet{border-collapse:collapse;width:100%;min-width:720px}
 .sheet td.calc{text-align:right;font-family:var(--mono);padding:0 8px;color:#cfe3ff}
 .sheet td.chk{text-align:center;width:96px}
 .sheet td.chk label{display:flex;align-items:center;justify-content:center;gap:6px;height:33px;cursor:pointer;font-weight:700;font-size:13px}
+.sheet td.chk label{flex-wrap:wrap;height:auto;min-height:33px;row-gap:0}
 .sheet td.chk input{display:inline;width:17px;height:17px;accent-color:var(--ok);cursor:pointer}
 .sheet td.chk .y{color:var(--ok)} .sheet td.chk .n{color:var(--bad)} .sheet td.chk .w{color:var(--warn)}
 .sheet td.del{width:34px;text-align:center}
@@ -137,6 +146,10 @@ dialog .row{margin-top:16px}
 
 <main>
   <div class="pageHead">
+    <button class="btn sm noprint" id="mPrev" title="전달">◀ 전달</button>
+    <select id="mSel" class="noprint" aria-label="정산 월 선택"></select>
+    <button class="btn sm noprint" id="mNext" title="다음달">다음달 ▶</button>
+    <button class="btn sm noprint" id="mNow">이번 달</button>
     <h1 id="pgName">-</h1>
     <span class="muted" id="pgMonth"></span>
     <div class="grow"></div>
@@ -167,7 +180,7 @@ dialog .row{margin-top:16px}
       </div>
       <div class="scroll">
         <table class="sheet">
-          <thead><tr><th style="width:44px">#</th><th style="width:70px">번호</th><th>캐릭터이름</th><th style="width:150px">결제일</th><th style="width:140px">결제금액</th><th style="width:96px">입금 체크</th><th>메모</th><th class="noprint" style="width:34px"></th></tr></thead>
+          <thead><tr><th style="width:44px">#</th><th style="width:70px">번호</th><th>캐릭터이름</th><th style="width:150px">사용기간 · 결제일</th><th style="width:140px">결제금액</th><th style="width:120px">입금 체크</th><th>메모</th><th class="noprint" style="width:34px"></th></tr></thead>
           <tbody id="tb"></tbody>
           <tfoot id="tf"></tfoot>
         </table>
@@ -259,6 +272,7 @@ dialog .row{margin-top:16px}
 <script>
 const $ = s => document.querySelector(s);
 const LS_KEY = "gobap-board-key", LS_PG = "gobap-settle-page", LS_SEC = "gobap-settle-sec";
+let booted = false;
 const ls = { get: k => { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
 let key = ls.get(LS_KEY);
 let items = [], exps = [], pages = [], days = [], closes = [], dView = "list";
@@ -280,6 +294,19 @@ const secOf = e => e.sec === "normal" ? "normal" : "ats";
 const dueOf = e => e.due || e.date || "";
 // 페이지가 없는 예전 항목(또는 현황판 '결제 완료'로 들어온 항목)은 결제월 페이지로
 const pageOf = e => e.page || "m-" + (dueOf(e) || kst()).slice(0, 7);
+const addMonth = (ymd, n = 1) => { const [y, m, d] = ymd.split("-").map(Number); const last = new Date(Date.UTC(y, m - 1 + n + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 + n, Math.min(d, last))).toISOString().slice(0, 10); };
+const dayShift = (ymd, n) => new Date(Date.parse(ymd) + n * 864e5).toISOString().slice(0, 10);
+const monthEnd = ymd => dayShift(addMonth(ymd), -1);
+const sd = ymd => ymd ? ymd.slice(5).replace("-", ".") : "";
+// 정산 월 = 입금일과 사용 시작일 중 빠른 날의 달 (현황판과 같은 규칙)
+const settleMonth = e => ([e.status === "free" ? "" : e.paidAt, e.start || dueOf(e)].filter(Boolean).sort()[0] || kst()).slice(0, 7);
+const billName = b => b === "day" ? "일결제" : b === "free" ? "무상" : "월결제";
+const mkPage = m => ({ id: "m-" + m, name: monthName(m), month: m, created: Date.now() });
+function ensurePage(id){
+  if (!id.startsWith("m-") || pages.some(x => x.id === id)) return;
+  const pg = mkPage(id.slice(2)); pages.push(pg); save("pages", pg, true);
+}
 
 function el(tag, attrs, ...kids){
   const e = document.createElement(tag);
@@ -320,9 +347,12 @@ async function load(){
       const id = pageOf(x);
       if (!have.has(id) && id.startsWith("m-")) { have.add(id); add.push({ id, name: monthName(id.slice(2)), month: id.slice(2), created: Date.now() }); }
     }
-    // 처음 쓸 때(저장된 페이지가 하나도 없을 때)는 이번 달 페이지도 만들어 둠
-    if (!pages.length && !have.has("m-" + kst().slice(0, 7))) { const m = kst().slice(0, 7); add.push({ id: "m-" + m, name: monthName(m), month: m, created: Date.now() }); }
+    // 이번 달과 다음 달 페이지는 항상 있게 (1월 1일 → 1월·2월, 2월 1일 → 3월 추가)
+    const now = kst().slice(0, 7), next = addMonth(now + "-01").slice(0, 7);
+    for (const m of [now, next]) if (!have.has("m-" + m)) { have.add("m-" + m); add.push(mkPage(m)); }
     if (add.length) { pages.push(...add); api("POST", "pages", { items: add }).catch(() => {}); }
+    // 정산을 열면 항상 이번 달부터 (전달·다음달은 ◀ ▶ 또는 월 선택으로)
+    if (!booted) { booted = true; cur = "m-" + now; }
     if (!pages.some(x => x.id === cur)) {
       const m = "m-" + kst().slice(0, 7);
       cur = pages.some(x => x.id === m) ? m : sortedPages().at(-1).id;
@@ -396,6 +426,17 @@ $("#pgDel").onclick = async () => {
   } catch (_) { setSync("삭제 실패", "err"); }
 };
 
+$("#mSel").addEventListener("change", ev => { cur = ev.target.value; render(); });
+// 전달·다음달: 달 페이지 순서대로 이동 (없는 달이면 만들어서 열기)
+function stepMonth(n){
+  const p = curPage(), base = p.month || kst().slice(0, 7);
+  const id = "m-" + addMonth(base + "-01", n).slice(0, 7);
+  ensurePage(id); cur = id; render();
+}
+$("#mPrev").onclick = () => stepMonth(-1);
+$("#mNext").onclick = () => stepMonth(1);
+$("#mNow").onclick = () => { const id = "m-" + kst().slice(0, 7); ensurePage(id); cur = id; render(); };
+
 /* ---------- 구역 메뉴 ---------- */
 $("#secs").addEventListener("click", ev => { const b = ev.target.closest("button"); if (!b) return; sec = b.dataset.v; ls.set(LS_SEC, sec); render(); });
 $("#fSt").addEventListener("click", ev => { const b = ev.target.closest("button"); if (!b) return; fSt = b.dataset.v; render(); });
@@ -444,9 +485,9 @@ function keep(fn){
 
 /* ---------- ATS / 일반육성 ---------- */
 const tot = list => {
-  const P = list.filter(e => e.status === "paid"), D = list.filter(e => e.status !== "paid");
+  const P = list.filter(e => e.status === "paid"), D = list.filter(e => e.status !== "paid" && e.status !== "free");
   const s = l => l.reduce((a, e) => a + N(e.amount), 0);
-  return { paid: s(P), due: s(D), all: s(list), nPaid: P.length, nDue: D.length };
+  return { paid: s(P), due: s(D), all: s(P) + s(D), nPaid: P.length, nDue: D.length, nFree: list.filter(e => e.status === "free").length };
 };
 
 // 현황판의 이 구역 캐릭을 1번부터 전부 가져옴. 같은 번호에 캐릭이 2개 이상이면 1-1, 1-2
@@ -480,7 +521,7 @@ $("#import").addEventListener("click", async () => {
         }
         const due = c.payDate || "";
         add.push({ id: due ? c.id + "|" + due : cur + "|" + c.id, cid: c.id, no, sub, sec, name, due, date: due,
-          amount: N(c.amount), status: type === "입금" ? "paid" : "due", payType: type === "입금" ? "" : type,
+          amount: c.freeItem ? 0 : N(c.amount), status: c.freeItem ? "free" : type === "입금" ? "paid" : "due", payType: type === "입금" || c.freeItem ? "" : type,
           memo: c.payNote || "", src: "board", page: cur, updated: Date.now() });
       });
     }
@@ -502,43 +543,97 @@ $("#addPay").addEventListener("click", () => {
   const r = document.querySelector(`[data-id="${e.id}"] input`); if (r) r.focus();
 });
 
+// 정산에서 입금 체크 ↔ 현황판 고객 입금내역 (한 곳에 기록)
+async function boardCustomer(cid){
+  const j = await api("GET", "board");
+  return (j.customers || []).find(c => c && c.id === cid);
+}
+async function linkDep(e){
+  if (!e.cid) return;
+  try {
+    const c = await boardCustomer(e.cid); if (!c) return;
+    const d = { id: uid(), created: Date.now(), billing: e.billing || "month", paidAt: e.paidAt, amount: N(e.amount), start: e.start, end: e.end, memo: "", lid: e.id };
+    c.deposits = [...(c.deposits || []), d]; c.updated = Date.now();
+    e.dep = d.id;
+    await api("POST", "board", { items: [c] });
+  } catch (_) { toast("현황판 입금내역 기록 실패"); }
+}
+async function unlinkDep(e){
+  if (!e.cid || !e.dep) return;
+  try {
+    const c = await boardCustomer(e.cid); if (!c) return;
+    c.deposits = (c.deposits || []).filter(d => d.id !== e.dep); c.updated = Date.now();
+    await api("POST", "board", { items: [c] });
+  } catch (_) { toast("현황판 입금내역 수정 실패"); }
+}
+// 정산 월 규칙에 맞는 달 페이지로 옮김 (달 페이지에 있는 줄만, 직접 만든 페이지는 그대로)
+function placeByRule(e){
+  if (!pageOf(e).startsWith("m-")) return;
+  const to = "m-" + settleMonth(e);
+  if (to === pageOf(e)) return;
+  ensurePage(to); e.page = to;
+  toast(`${monthName(to.slice(2))} 정산으로 옮겼습니다 (입금일·시작일 중 빠른 날 기준)`);
+}
+
 function payRow(e, i){
-  const today = kst(), d = dueOf(e), paid = e.status === "paid";
+  const today = kst(), d = dueOf(e), paid = e.status === "paid", free = e.status === "free";
   const sv = () => save("ledger", e);
   const dueTxt = e.payType === "후불" ? "후불" : "미입금";
-  const lab = el("span", { class: paid ? "y" : e.payType === "후불" ? "w" : "n" }, paid ? "입금" : dueTxt);
-  const late = !paid && d && d < today ? Math.round((Date.parse(today) - Date.parse(d)) / 864e5) : 0;
+  const late = !paid && !free && d && d < today ? Math.round((Date.parse(today) - Date.parse(d)) / 864e5) : 0;
   const memo = textCell(() => e.memo, v => { e.memo = v; sv(); }, { placeholder: late ? `${late}일 지남` : "" });
-  return el("tr", { "data-id": e.id, class: paid ? "" : "due" },
+  const pm = (curPage().month || "");
+  const paidNote = paid && e.paidAt ? el("small", { class: pm && e.paidAt.slice(0, 7) > pm ? "late" : null, title: pm && e.paidAt.slice(0, 7) > pm ? "늦은 입금: 시작일이 이 달이라 이 달 정산에 들어감" : null },
+    sd(e.paidAt) + " 입금") : null;
+  const period = e.start && e.end
+    ? el("span", { class:"per", title:"사용기간 (현황판 고객 입금내역에서 수정)" }, `${sd(e.start)}~${sd(e.end)}`, el("small", null, billName(e.billing)))
+    : textCell(() => d, v => { e.due = v; e.date = v; sv(); keep(render); }, { type:"date", class:"d" });
+  const chk = free ? el("span", { class:"f" }, "무상 아이템 수입") : el("label", null,
+      el("input", { type:"checkbox", checked: paid, onchange: async ev => {
+        const on = ev.target.checked;
+        if (on) {
+          e.status = "paid"; e.paidAt = today;
+          if (!e.start) { e.start = d || today; e.end = monthEnd(e.start); e.billing = "month"; }
+          placeByRule(e);
+          await linkDep(e);
+        } else {
+          if (e.dep && !confirm("입금을 취소할까요? 현황판 고객 입금내역에서도 지워집니다.")) { ev.target.checked = true; return; }
+          await unlinkDep(e);
+          if (String(e.id).startsWith("dep|")) {   // 입금 기록으로만 생긴 줄 → 줄째 삭제
+            items = items.filter(y => y !== e); render();
+            try { await api("DELETE", "ledger", null, "id=" + encodeURIComponent(e.id)); } catch (_) { setSync("삭제 실패", "err"); }
+            return;
+          }
+          Object.assign(e, { status: "due", paidAt: "", dep: "", src: e.src === "deposit" ? "board" : e.src });
+          placeByRule(e);
+        }
+        sv(); render(); } }),
+      el("span", { class: paid ? "y" : e.payType === "후불" ? "w" : "n" }, paid ? "입금" : dueTxt), paidNote);
+  return el("tr", { "data-id": e.id, class: paid || free ? "" : "due" },
     el("td", { class:"num" }, i + 1),
     el("td", null, textCell(() => noLabel(e), v => { const m = v.trim().match(/^(\d+)\s*[-–]\s*(\d+)$/); if (m) { e.no = +m[1]; e.sub = +m[2]; } else { e.no = v.trim(); e.sub = 0; } sv(); keep(renderPay); }, { class:"n", style:"text-align:center" })),
     el("td", null, textCell(() => e.name, v => { e.name = v; sv(); }, { placeholder:"캐릭터이름" })),
-    el("td", { title: late ? `${late}일 지남` : null }, textCell(() => d, v => { e.due = v; e.date = v; sv(); keep(render); }, { type:"date", class:"d" })),
-    el("td", null, numCell(() => e.amount, v => { e.amount = v; sv(); paySums(); })),
-    el("td", { class:"chk" }, el("label", null,
-      el("input", { type:"checkbox", checked: paid, onchange: ev => {
-        const on = ev.target.checked;
-        e.status = on ? "paid" : "due"; e.paidAt = on ? today : ""; sv();
-        ev.target.closest("tr").classList.toggle("due", !on);
-        lab.className = on ? "y" : e.payType === "후불" ? "w" : "n"; lab.textContent = on ? "입금" : dueTxt;
-        memo.placeholder = on || !late ? "" : `${late}일 지남`;
-        paySums(); } }),
-      lab)),
+    el("td", { title: late ? `${late}일 지남` : null }, period),
+    el("td", null, free ? el("span", { class:"per", style:"text-align:right;color:var(--muted)" }, "0원") : numCell(() => e.amount, v => { e.amount = v; sv(); paySums(); })),
+    el("td", { class:"chk" }, chk),
     el("td", null, memo),
-    el("td", { class:"del noprint" }, el("button", { class:"btn x", type:"button", title:"삭제", onclick: () => remove("ledger", e, `${e.name || "이 행"} ${won(e.amount)}`) }, "×"))
+    el("td", { class:"del noprint" }, el("button", { class:"btn x", type:"button", title:"삭제", onclick: async () => {
+      const had = items.includes(e);
+      await remove("ledger", e, `${e.name || "이 행"} ${won(e.amount)}` + (e.dep ? "\n현황판 고객 입금내역에서도 지워집니다." : ""));
+      if (had && !items.includes(e)) unlinkDep(e);
+    } }, "×"))
   );
 }
 
 const payMine = () => items.filter(e => pageOf(e) === cur && secOf(e) === sec);
 function payShown(mine){
   const ql = q.toLowerCase();
-  return mine.filter(e => (!fSt || (fSt === "paid" ? e.status === "paid" : e.status !== "paid"))
+  return mine.filter(e => (!fSt || (fSt === "paid" ? e.status === "paid" || e.status === "free" : e.status !== "paid" && e.status !== "free"))
       && (!ql || (e.name || "").toLowerCase().includes(ql) || String(e.no || "") === q || noLabel(e) === q));
 }
 function paySums(){
   const mine = payMine(), list = payShown(mine), t = tot(mine);
   $("#lAll").textContent = secName(sec) + " 합계액";
-  $("#sAll").textContent = won(t.all); $("#sAllN").textContent = `${mine.length}건`;
+  $("#sAll").textContent = won(t.all); $("#sAllN").textContent = `${mine.length}건` + (t.nFree ? ` · 무상 아이템 수입 ${t.nFree}명` : "");
   $("#sPaid").textContent = won(t.paid); $("#sPaidN").textContent = `${t.nPaid}건`;
   $("#sDue").textContent = won(t.due); const nLater = mine.filter(e => e.status !== "paid" && e.payType === "후불").length;
   $("#sDueN").textContent = `${t.nDue}건` + (nLater ? ` (후불 ${nLater}건 포함)` : "");
@@ -631,8 +726,18 @@ const dayLabel = ymd => { const d = new Date(ymd + "T00:00:00Z"); return `${+ymd
 const closeOf = date => closes.find(c => c.page === cur && c.date === date);
 const dayMine = () => days.filter(x => pageOf(x) === cur).sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.created || 0) - (b.created || 0));
 // 통장잔액: 적힌 값이 있으면 그 값, 비어 있으면 바로 위 잔액 - 금액
-function balances(list){
-  const m = new Map(); let prev = null;
+// 달 페이지의 첫 잔액은 지난 달 마지막 잔액에서 이어짐
+function openBal(pid){
+  const p = pages.find(x => x.id === pid);
+  if (!p || !p.month || !pid.startsWith("m-")) return null;
+  const prevId = "m-" + addMonth(p.month + "-01", -1).slice(0, 7);
+  const prev = days.filter(x => pageOf(x) === prevId).sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.created || 0) - (b.created || 0));
+  if (!prev.length) return null;
+  const b = balances(prev, openBal(prevId));
+  return [...prev].reverse().map(x => b.get(x.id).v).find(v => v != null) ?? null;
+}
+function balances(list, start = null){
+  const m = new Map(); let prev = start;
   for (const x of list) {
     const typed = x.bal !== "" && x.bal != null;
     const v = typed ? N(x.bal) : prev == null ? null : prev + N(x.income) - N(x.amount);
@@ -641,7 +746,7 @@ function balances(list){
   return m;
 }
 function dayStats(list, date){
-  const rows = list.filter(x => x.date === date), bal = balances(list);
+  const rows = list.filter(x => x.date === date), bal = balances(list, openBal(cur));
   const last = [...rows].reverse().map(x => bal.get(x.id).v).find(v => v != null);
   return { n: rows.length, total: rows.reduce((a, x) => a + N(x.amount), 0), income: rows.reduce((a, x) => a + N(x.income), 0), bal: last ?? null };
 }
@@ -693,14 +798,14 @@ function renderDay(){
   $("#dView").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === dView));
   $("#dList").classList.toggle("hidden", dView !== "list");
   $("#dMonth").classList.toggle("hidden", dView !== "month");
-  const list = dayMine(), bal = balances(list);
+  const ob = openBal(cur), list = dayMine(), bal = balances(list, ob);
   const dates = [...new Set(list.map(x => x.date))];
   const closed = closes.filter(c => c.page === cur).sort((a, b) => a.date.localeCompare(b.date));
   const total = list.reduce((a, x) => a + N(x.amount), 0), income = list.reduce((a, x) => a + N(x.income), 0);
   const lastBal = [...list].reverse().map(x => bal.get(x.id).v).find(v => v != null);
   $("#dSpend").textContent = "−" + won(total); $("#dSpendN").textContent = `${list.filter(x => N(x.amount)).length}건`;
   $("#dIn").textContent = "+" + won(income); $("#dInN").textContent = `${list.filter(x => N(x.income)).length}건 · ${dates.length}일`;
-  $("#dBal").textContent = lastBal == null ? "-" : won(lastBal); $("#dBalS").textContent = list.length ? `${dayLabel(list.at(-1).date)} 기준` : "";
+  $("#dBal").textContent = (lastBal ?? ob) == null ? "-" : won(lastBal ?? ob); $("#dBalS").textContent = list.length ? `${dayLabel(list.at(-1).date)} 기준` : ob != null ? "지난 달에서 이어진 잔액" : "";
   $("#dClosed").textContent = `${closed.length}일`;
   const open = dates.filter(d => !closeOf(d));
   $("#dClosedS").textContent = open.length ? `마감 안 한 날 ${open.length}일` : dates.length ? "모두 마감" : "";
@@ -750,12 +855,15 @@ function renderDay(){
 function render(){
   ls.set(LS_PG, cur);
   const nav = $("#pages"); nav.innerHTML = "";
+  const nowM = kst().slice(0, 7);
   for (const p of sortedPages()) {
     const due = tot(items.filter(e => pageOf(e) === p.id)).due;
-    nav.append(el("button", { class:"pg", "aria-pressed": p.id === cur, title: due ? `미입금 ${won(due)}` : null,
+    nav.append(el("button", { class:"pg" + (p.month && p.month < nowM ? " past" : "") + (p.id === "m-" + nowM ? " now" : ""), "aria-pressed": String(p.id === cur), title: due ? `미입금 ${won(due)}` : null,
       onclick: () => { cur = p.id; render(); }, ondblclick: () => openPageDlg(p) }, p.name, due ? el("span", { class:"due" }, fmt(due)) : null));
   }
   nav.append(el("button", { class:"add", onclick: () => openPageDlg(null) }, "+ 페이지 추가"));
+  const ms = $("#mSel"); ms.innerHTML = "";
+  for (const x of sortedPages().reverse()) ms.append(el("option", { value: x.id, selected: x.id === cur }, x.name + (x.id === "m-" + nowM ? " (이번 달)" : "")));
   const p = curPage();
   $("#pgName").textContent = p.name || "-";
   $("#pgMonth").textContent = p.month ? `결제월 ${monthName(p.month)}` : "";
