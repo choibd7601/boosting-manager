@@ -620,7 +620,7 @@ function payRow(e, i){
   const paidNote = paid && e.paidAt ? el("small", { class: pm && e.paidAt.slice(0, 7) > pm ? "late" : null, title: pm && e.paidAt.slice(0, 7) > pm ? "늦은 입금: 시작일이 이 달이라 이 달 정산에 들어감" : null },
     sd(e.paidAt) + " 입금") : null;
   const others = !paid && !free ? otherDue(e) : [];
-  const otherNote = others.length ? el("small", { class:"late", title:"같은 고객의 다른 달 미입금" }, others.map(m => `${+m.slice(5)}월`).join("·") + "도 미입금") : null;
+  const otherNote = others.length ? el("small", { class:"late", title:"같은 고객의 다른 달 미입금" }, others.map(m => `${+m.slice(5)}월`).join("·") + "도 미입금 · 총 " + won(items.filter(x => x.cid === e.cid && unpaid(x) && pageOf(x).startsWith("m-")).reduce((t, x) => t + N(x.amount), 0)) + ` (${others.length + 1}개월)`) : null;
   const period = e.start && e.end
     ? el("span", { class:"per", title:"사용기간 (현황판 고객 입금내역에서 수정)" }, `${sd(e.start)}~${sd(e.end)}`, el("small", null, billName(e.billing)))
     : textCell(() => d, v => { e.due = v; e.date = v; sv(); keep(render); }, { type:"date", class:"d" });
