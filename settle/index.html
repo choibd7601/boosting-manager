@@ -49,6 +49,7 @@ main{padding:14px 16px 40px;max-width:1180px;margin:0 auto}
 .dayBtn{background:none;border:0;color:inherit;font:inherit;font-family:var(--mono);padding:4px 8px;cursor:pointer;width:100%;text-align:left}
 .dayBtn:hover{background:var(--panel2)}
 .sheet .autoMemo{color:var(--muted)}
+.sheet input.dueMemo{color:var(--bad);font-weight:600}
 
 .fixBar{padding:10px 14px;margin-bottom:12px;border-color:var(--warn);display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px}
 .sum .k.dueList{cursor:pointer;text-align:left;font:inherit;color:inherit;border-color:var(--bad)}
@@ -484,7 +485,8 @@ function derive(customers, today = kst()){
   const mk = (c, s, st) => ({ id: c.id + "|" + s, cid: c.id, no: N(c.no), sub: 0, sec: c.section === "normal" ? "normal" : "ats", name: c.name || c.char || "",
     due: s, date: s, start: s, end: dayShift(addMonth(s), -1), billing: "month", amount: N(c.amount), status: st, payType: st === "due" && (c.payNote || "").includes("후불") ? "후불" : "",
     paidAt: st === "paid" ? s : "", memo: "", src: st === "paid" ? "auto-paid" : "auto", page: "m-" + s.slice(0, 7), virt: true });
-  const has = (c, s) => items.some(e => e.cid === c.id && ((e.start || dueOf(e)) === s || monthOf(e) === s.slice(0, 7)));
+  // 그 달 정산 페이지에 이미 이 고객 줄이 있으면 새로 안 만듦 (12월 페이지에 1월 날짜로 남은 줄이 1월 줄을 막지 않게)
+  const has = (c, s) => items.some(e => e.cid === c.id && monthOf(e) === s.slice(0, 7));
   const ids = new Set(allItems.map(e => e.id)), uniq = id => { let k = id, n = 2; while (ids.has(k)) k = id + "|" + n++; ids.add(k); return k; };
   // 확인 필요로 만든 줄이나 금액 없이 저장된 입금 줄: 나중에 결제일·금액이 생기면 그 줄을 채움 (메모는 그대로, 새 줄 안 만듦)
   const upgrade = (c, s, st) => {
@@ -543,13 +545,14 @@ const unpaid = e => e.status !== "paid" && e.status !== "free" && !isPlan(e);
 function monthsNote(e){
   if (!e.cid || e.status === "free") return null;
   const all = items.filter(x => x.cid === e.cid && x.status !== "free" && pageOf(x).startsWith("m-"));
-  const mine = all.filter(x => !isPlan(x) || x === e);
   const others = all.filter(x => x !== e && pageOf(x) !== pageOf(e)).sort((a, b) => pageOf(a).localeCompare(pageOf(b)));
   if (!others.length) return null;
-  const S = l => l.reduce((t, x) => t + N(x.amount), 0), P = mine.filter(x => x.status === "paid"), D = mine.filter(unpaid);
+  // 전체 = 아직 받을 돈만: 다른 달 미입금 + 이 줄(입금 전이면). 이미 입금한 달은 더하지 않음
+  const S = l => l.reduce((t, x) => t + N(x.amount), 0), D = others.filter(unpaid);
+  const owe = S(D) + (e.status === "paid" ? 0 : N(e.amount));
   const parts = others.map(x => `${+pageOf(x).slice(7)}월 ${x.status === "paid" ? "입금" : isPlan(x) ? "받을 금액" : "미입금"}`);
-  return el("small", { class: others.some(unpaid) ? "late" : null, title: `전체 ${won(S(mine))} · 입금 ${won(S(P))} · 미입금 ${won(S(D))}` },
-    [...new Set(parts)].join(" · ") + ` · 전체 ${won(S(mine))}` + (D.length && P.length ? ` (미입금 ${won(S(D))})` : ""));
+  return el("small", { class: D.length ? "late" : null, title: D.length ? `지난 미입금 ${won(S(D))} 포함` : null },
+    [...new Set(parts)].join(" · ") + (owe && e.status !== "paid" ? ` · 전체 ${won(owe)}` : ""));
 }
 // 같은 고객의 다른 달 미입금 ("1월도 미입금")
 function otherDue(e){
@@ -782,7 +785,7 @@ function payRow(e, i){
   const late = !paid && !free && d && d < today ? Math.round((Date.parse(today) - Date.parse(d)) / 864e5) : 0;
   const mn = monthsNote(e), autoMemo = [paid && e.paidAt ? mdName(e.paidAt) + " 입금" : "", mn ? mn.textContent : ""].filter(Boolean).join(" · ");
   // 메모가 비어 있으면 자동 안내를 채워 보여 줌 (고치거나 덧붙이면 그때 저장, 사람이 쓴 메모는 그대로)
-  const memo = textCell(() => e.memo || autoMemo, v => { e.memo = v; sv(); }, { placeholder: late ? `${late}일 지남` : "", class: e.memo ? null : "autoMemo", title: e.memo || "자동 안내 (고치면 메모로 저장)" });
+  const memo = textCell(() => e.memo || autoMemo, v => { e.memo = v; sv(); }, { placeholder: late ? `${late}일 지남` : "", class: [e.memo ? "" : "autoMemo", mn && mn.classList.contains("late") ? "dueMemo" : ""].join(" ").trim() || null, title: e.memo || "자동 안내 (고치면 메모로 저장)" });
   const pm = (curPage().month || "");
   const paidNote = paid && e.paidAt ? el("small", { class: pm && e.paidAt.slice(0, 7) > pm ? "late" : null, title: pm && e.paidAt.slice(0, 7) > pm ? "늦은 입금: 시작일이 이 달이라 이 달 정산에 들어감" : null },
     sd(e.paidAt) + " 입금") : null;
